@@ -2,25 +2,23 @@
 <html lang="pt-br">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Comic Web Reader - v5.1</title>
-    <link rel="icon" href="/apweb/favcwr.png" type="image/png">
-    <link rel="icon" href="/apweb/favcwr.png" type="image/png" sizes="64x64">
-    <link rel="icon" href="/apweb/favcwr.ico" type="image/x-icon" sizes="16x16 32x32">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Comic Web Reader - v5.3 oc</title>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script>
   if (typeof pdfjsLib !== 'undefined') {
     pdfjsLib.GlobalWorkerOptions.workerSrc =
-      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.worker.min.js';
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
   }
 </script>
 
 <style>
 :root {
     --bg-color: #050505;
-    --ui-color: rgba(25, 25, 25, 0.9);
+    --ui-color: rgba(25, 25, 25, 0.92);
     --text-color: #f0f0f0;
     --accent-color: #27ae60;
 }
@@ -38,7 +36,10 @@ html, body {
 body {
     display: flex;
     flex-direction: column;
+    overscroll-behavior: none;
 }
+
+input, textarea { user-select: text; }
 
 /* Barra de histórico: só ocupa espaço quando tem itens (classe .visible) */
 #history-bar {
@@ -66,7 +67,9 @@ body {
     flex: 0 0 auto;
     width: 100px;
     cursor: pointer;
+    border-radius: 6px;
 }
+.history-item:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
 .history-thumb {
     width: 100px;
     height: 156px;
@@ -99,7 +102,8 @@ body {
     opacity: 0;
     transition: opacity 0.15s, background 0.15s;
 }
-.history-item:hover .history-delete-btn { opacity: 1; }
+.history-item:hover .history-delete-btn,
+.history-item:focus-within .history-delete-btn { opacity: 1; }
 .history-delete-btn:hover { background: #c0392b; }
 .history-progress {
     height: 3px;
@@ -135,8 +139,10 @@ body {
     cursor: pointer;
     box-sizing: border-box;
     transition: border-color 0.15s, background 0.15s;
+    text-align: center;
+    padding: 20px;
 }
-
+#drop-zone:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
 #drop-zone.drag-over {
     border-color: var(--accent-color);
     background: rgba(39, 174, 96, 0.07);
@@ -146,10 +152,12 @@ body {
     display: none;
     width: 100vw;
     height: 100vh;
+    height: 100dvh;
     overflow: auto;
     background: black;
     cursor: grab;
     scrollbar-width: none;
+    overscroll-behavior: contain;
 }
 #viewer-container::-webkit-scrollbar { display: none; }
 #viewer-container:active { cursor: grabbing; }
@@ -159,37 +167,45 @@ body {
     margin: 0 auto;
     height: 100%;
     width: auto;
-    transition: height 0.1s ease-out, opacity 0.12s ease-in-out;
+    transition: opacity 0.12s ease-in-out;
     pointer-events: none;
     opacity: 1;
 }
 
 #ui-overlay {
     position: fixed;
-    bottom: 30px;
+    bottom: calc(30px + env(safe-area-inset-bottom, 0px));
     left: 50%;
     transform: translateX(-50%);
     background: var(--ui-color);
     padding: 10px 20px;
     border-radius: 50px;
     display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
     gap: 12px;
     align-items: center;
     opacity: 0.4;
     z-index: 10;
+    max-width: calc(100vw - 24px);
+    box-sizing: border-box;
 }
-#ui-overlay:hover { opacity: 1; }
+#ui-overlay:hover,
+#ui-overlay:focus-within { opacity: 1; }
 
 button {
     width: 40px;
     height: 40px;
+    flex: 0 0 auto;
     border-radius: 50%;
     background: #333;
     color: white;
     border: none;
     cursor: pointer;
+    font-size: 16px;
 }
 button:hover { background: var(--accent-color); }
+button:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
 
 button.nav-btn {
     width: auto;
@@ -215,6 +231,8 @@ button.nav-btn {
     display: none;
     z-index: 100;
     box-shadow: 0 2px 10px rgba(0,0,0,0.3);
+    max-width: calc(100vw - 40px);
+    box-sizing: border-box;
 }
 
 #keyboard-hint {
@@ -228,7 +246,8 @@ button.nav-btn {
     font-size: 12px;
     display: none;
     z-index: 100;
-    max-width: 200px;
+    max-width: 240px;
+    line-height: 1.5;
 }
 
 #loading-indicator {
@@ -252,8 +271,10 @@ button.nav-btn {
     transition: background 0.15s;
     min-width: 60px;
     text-align: center;
+    flex: 0 0 auto;
 }
 #page-info:hover { background: rgba(255,255,255,0.1); }
+#page-info:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
 
 #goto-overlay {
     position: fixed;
@@ -290,83 +311,113 @@ button.nav-btn {
 #goto-input:focus { border-color: var(--accent-color); }
 #goto-actions { display: flex; gap: 10px; justify-content: flex-end; }
 #goto-actions button { width: auto; padding: 0 16px; border-radius: 6px; font-size: 13px; }
+#goto-actions button.primary { background: var(--accent-color); }
+
+@media (hover: none) {
+    #ui-overlay { opacity: 1; }
+    .history-delete-btn { opacity: 1; }
+}
+
+@media (max-width: 600px) {
+    #ui-overlay {
+        gap: 8px;
+        padding: 8px 10px;
+        border-radius: 24px;
+        bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+    }
+    button { width: 36px; height: 36px; font-size: 14px; }
+    button.nav-btn { padding: 0 14px; }
+    #page-info { min-width: 48px; font-size: 13px; }
+    .divider { display: none; }
+    #keyboard-hint { display: none !important; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #comic-img, .history-thumb, .history-delete-btn, #page-info { transition: none; }
+}
 </style>
 </head>
 
 <body>
 
-<div id="history-bar">
+<div id="history-bar" aria-label="Histórico de leitura">
     <div id="history-title">Continuar lendo</div>
     <div id="history-items"></div>
 </div>
 
-<div id="drop-zone">
+<div id="drop-zone" role="button" tabindex="0" aria-label="Abrir arquivo CBZ, ZIP ou PDF">
     <h2>Comic Web Reader</h2>
     <p>Arraste o arquivo ou clique</p>
-    <p style="font-size: 0.8em; color: #aaa;">(CBZ ou PDF)</p>
-    <input type="file" id="file-input" accept=".cbz,.pdf" hidden>
+    <p style="font-size: 0.8em; color: #aaa;">(CBZ, ZIP ou PDF — os arquivos ficam no seu dispositivo)</p>
+    <input type="file" id="file-input" accept=".cbz,.zip,.pdf,application/zip,application/pdf" hidden>
 </div>
 
 <div id="viewer-container">
-    <img id="comic-img" alt="Página do quadrinho">
-    <div id="ui-overlay">
-        <button onclick="zoomOut()" title="Reduzir zoom">－</button>
-        <button onclick="zoomIn()" title="Aumentar zoom">＋</button>
-        <button onclick="resetZoom()" title="Resetar zoom">回</button>
-        <div class="divider"></div>
-        <button class="nav-btn" onclick="prevPage()" title="Página anterior">◀</button>
-        <span id="page-info" title="Clique para ir a uma página">---</span>
-        <button class="nav-btn" onclick="nextPage()" title="Próxima página">▶</button>
-        <div class="divider"></div>
-        <button onclick="cycleSpread()" title="Página dupla (D)">📖</button>
-        <button onclick="toggleFullScreen()" title="Tela cheia">⛶</button>
-        <button onclick="closeBook()" title="Fechar">✕</button>
+    <img id="comic-img" alt="Página do quadrinho" draggable="false">
+    <div id="ui-overlay" role="toolbar" aria-label="Controles de leitura">
+        <button type="button" data-action="zoom-out" title="Reduzir zoom" aria-label="Reduzir zoom">－</button>
+        <button type="button" data-action="zoom-in" title="Aumentar zoom" aria-label="Aumentar zoom">＋</button>
+        <button type="button" data-action="zoom-reset" title="Resetar zoom (R)" aria-label="Resetar zoom">1:1</button>
+        <div class="divider" aria-hidden="true"></div>
+        <button type="button" class="nav-btn" data-action="prev" title="Página anterior (←)" aria-label="Página anterior">◀</button>
+        <span id="page-info" role="button" tabindex="0" data-action="goto-open" title="Clique para ir a uma página (G)" aria-live="polite">---</span>
+        <button type="button" class="nav-btn" data-action="next" title="Próxima página (→)" aria-label="Próxima página">▶</button>
+        <div class="divider" aria-hidden="true"></div>
+        <button type="button" data-action="spread" title="Página dupla (D)" aria-label="Alternar página dupla">📖</button>
+        <button type="button" data-action="fullscreen" title="Tela cheia (F)" aria-label="Alternar tela cheia">⛶</button>
+        <button type="button" data-action="close" title="Fechar" aria-label="Fechar quadrinho">✕</button>
     </div>
 </div>
 
-<div id="goto-overlay">
+<div id="goto-overlay" role="dialog" aria-modal="true" aria-labelledby="goto-label" aria-hidden="true">
     <div id="goto-box">
-        <label id="goto-label">Ir para a página:</label>
-        <input type="number" id="goto-input" min="1" placeholder="1">
+        <label id="goto-label" for="goto-input">Ir para a página:</label>
+        <input type="number" id="goto-input" min="1" inputmode="numeric" placeholder="1">
         <div id="goto-actions">
-            <button onclick="closeGoto()">Cancelar</button>
-            <button onclick="confirmGoto()" style="background: var(--accent-color)">Ir</button>
+            <button type="button" data-action="goto-cancel">Cancelar</button>
+            <button type="button" class="primary" data-action="goto-confirm">Ir</button>
         </div>
     </div>
 </div>
 
-<div id="error-message"></div>
-<div id="keyboard-hint">
+<div id="error-message" role="alert" aria-live="assertive"></div>
+<div id="keyboard-hint" role="status">
     <strong>Atalhos:</strong><br>
     ← →: Navegar<br>
     ↑ ↓: Scroll<br>
-    + -: Zoom<br>
+    + -: Zoom (R: resetar)<br>
     Ctrl+Scroll: Zoom<br>
-    F: Tela Cheia<br>
+    F: Tela cheia<br>
     G: Ir para página<br>
     D: Página dupla<br>
+    Home/End: Primeira/Última<br>
+    O: Abrir arquivo<br>
     Esc: Sair / Fechar
 </div>
-<div id="loading-indicator">Carregando página...</div>
+<div id="loading-indicator" role="status" aria-live="polite">Carregando página...</div>
 
 <script>
+(() => {
+"use strict";
+
 // ---------------------------------------------------------------------------
 // Classe base (interface) para leitores
 // ---------------------------------------------------------------------------
 class ComicBookReader {
   static async loadFile(file) {
-    if (file.name.toLowerCase().endsWith('.cbz')) return new CBZReader(file);
-    if (file.name.toLowerCase().endsWith('.pdf')) return new PDFReader(file);
+    const name = (file.name || "").toLowerCase();
+    if (name.endsWith(".cbz") || name.endsWith(".zip")) return new CBZReader(file);
+    if (name.endsWith(".pdf")) return new PDFReader(file);
     throw new Error("Formato não suportado");
   }
   async load()          { throw new Error("Método não implementado"); }
   get pageCount()       { throw new Error("Método não implementado"); }
-  async getPage(index)  { throw new Error("Método não implementado"); }
+  async getPage(_index) { throw new Error("Método não implementado"); }
   close()               { throw new Error("Método não implementado"); }
 }
 
 // ---------------------------------------------------------------------------
-// Leitor CBZ
+// Leitor CBZ/ZIP (cache LRU de blobs + deduplicação de requisições)
 // ---------------------------------------------------------------------------
 class CBZReader extends ComicBookReader {
   constructor(file) {
@@ -374,78 +425,141 @@ class CBZReader extends ComicBookReader {
     this.file = file;
     this.zip = null;
     this.imageFiles = [];
+    this.cache = new Map();
+    this.inflight = new Map();
+    this.CACHE_LIMIT = 10;
   }
 
   async load() {
-    const buffer = await this.file.arrayBuffer();
-    this.zip = await JSZip.loadAsync(buffer);
+    if (typeof JSZip === "undefined")
+      throw new Error("Biblioteca JSZip não carregada. Verifique a conexão com a internet.");
+    this.zip = await JSZip.loadAsync(this.file);
     this.imageFiles = Object.keys(this.zip.files)
-      .filter(f => /\.(png|jpe?g|webp|gif)$/i.test(f))
+      .filter(f => !f.startsWith("__MACOSX/") && !/(^|\/)\._/.test(f))
+      .filter(f => /\.(png|jpe?g|webp|gif|avif)$/i.test(f))
       .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
     if (this.imageFiles.length === 0)
-      throw new Error("Nenhuma imagem encontrada no arquivo CBZ");
+      throw new Error("Nenhuma imagem encontrada no arquivo CBZ/ZIP");
     return this;
   }
 
   get pageCount() { return this.imageFiles.length; }
 
   async getPage(index) {
-    return this.zip.file(this.imageFiles[index]).async("blob");
+    if (this.cache.has(index)) {
+      const blob = this.cache.get(index);
+      this.cache.delete(index);
+      this.cache.set(index, blob);
+      return blob;
+    }
+    if (this.inflight.has(index)) return this.inflight.get(index);
+
+    const promise = (async () => {
+      const entry = this.zip && this.zip.file(this.imageFiles[index]);
+      if (!entry) throw new Error(`Página ${index + 1} não encontrada no CBZ`);
+      const blob = await entry.async("blob");
+      if (this.cache.size >= this.CACHE_LIMIT) {
+        const oldestKey = this.cache.keys().next().value;
+        this.cache.delete(oldestKey);
+      }
+      this.cache.set(index, blob);
+      return blob;
+    })().finally(() => this.inflight.delete(index));
+
+    this.inflight.set(index, promise);
+    return promise;
   }
 
-  close() { this.zip = null; this.imageFiles = []; }
+  close() {
+    this.zip = null;
+    this.imageFiles = [];
+    this.cache.clear();
+    this.inflight.clear();
+  }
 }
 
 // ---------------------------------------------------------------------------
-// Leitor PDF (cache LRU de 10 páginas; escala baseada em devicePixelRatio)
+// Leitor PDF (cache LRU de blobs, limite de pixels e deduplicação)
 // ---------------------------------------------------------------------------
 class PDFReader extends ComicBookReader {
   constructor(file) {
     super();
     this.file = file;
     this.pdfDoc = null;
-    this.canvasCache = new Map();
+    this.cache = new Map();
+    this.inflight = new Map();
     this.CACHE_LIMIT = 10;
+    this.MAX_PIXELS = 6_000_000;
   }
 
   async load() {
-    const typedarray = new Uint8Array(await this.file.arrayBuffer());
-    this.pdfDoc = await pdfjsLib.getDocument(typedarray).promise;
+    if (typeof pdfjsLib === "undefined")
+      throw new Error("Biblioteca PDF.js não carregada. Verifique a conexão com a internet.");
+    const data = new Uint8Array(await this.file.arrayBuffer());
+    this.pdfDoc = await pdfjsLib.getDocument({ data }).promise;
     return this;
   }
 
-  get pageCount() { return this.pdfDoc.numPages; }
+  get pageCount() { return this.pdfDoc ? this.pdfDoc.numPages : 0; }
 
   async getPage(index) {
-    if (this.canvasCache.has(index)) {
-      const cached = this.canvasCache.get(index);
-      this.canvasCache.delete(index);
-      this.canvasCache.set(index, cached);
-      return new Promise(resolve => cached.toBlob(resolve, 'image/png'));
+    if (this.cache.has(index)) {
+      const blob = this.cache.get(index);
+      this.cache.delete(index);
+      this.cache.set(index, blob);
+      return blob;
     }
+    if (this.inflight.has(index)) return this.inflight.get(index);
 
+    const promise = this.renderPage(index).finally(() => this.inflight.delete(index));
+    this.inflight.set(index, promise);
+    return promise;
+  }
+
+  async renderPage(index) {
+    if (!this.pdfDoc) throw new Error("PDF fechado");
     const page = await this.pdfDoc.getPage(index + 1);
-    const dpr = Math.min(window.devicePixelRatio || 1, 3);
-    const scale = dpr * 1.5;
-    const viewport = page.getViewport({ scale });
+    try {
+      const base = page.getViewport({ scale: 1 });
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      let scale = dpr * 1.5;
+      const area = base.width * base.height * scale * scale;
+      if (area > this.MAX_PIXELS) scale *= Math.sqrt(this.MAX_PIXELS / area);
 
-    const canvas = document.createElement('canvas');
-    canvas.height = viewport.height;
-    canvas.width  = viewport.width;
-    await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+      const viewport = page.getViewport({ scale });
+      const canvas = document.createElement("canvas");
+      canvas.width  = Math.max(1, Math.floor(viewport.width));
+      canvas.height = Math.max(1, Math.floor(viewport.height));
+      const ctx = canvas.getContext("2d", { alpha: false });
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      await page.render({ canvasContext: ctx, viewport }).promise;
 
-    if (this.canvasCache.size >= this.CACHE_LIMIT) {
-      const oldestKey = this.canvasCache.keys().next().value;
-      this.canvasCache.delete(oldestKey);
+      const blob = await new Promise((resolve, reject) => {
+        canvas.toBlob(
+          b => b ? resolve(b) : reject(new Error("Falha ao gerar imagem da página")),
+          "image/jpeg",
+          0.92
+        );
+      });
+
+      if (this.cache.size >= this.CACHE_LIMIT) {
+        const oldestKey = this.cache.keys().next().value;
+        this.cache.delete(oldestKey);
+      }
+      this.cache.set(index, blob);
+      return blob;
+    } finally {
+      try { page.cleanup(); } catch { /* ignorado */ }
     }
-    this.canvasCache.set(index, canvas);
-
-    return new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
   }
 
   close() {
-    if (this.pdfDoc) { this.pdfDoc.destroy(); this.pdfDoc = null; }
-    this.canvasCache.clear();
+    const doc = this.pdfDoc;
+    this.pdfDoc = null;
+    this.cache.clear();
+    this.inflight.clear();
+    if (doc) doc.destroy().catch(() => {});
   }
 }
 
@@ -457,181 +571,99 @@ let currentObjectURL = null;
 let currentFileName  = "";
 let currentIndex     = 0;
 
-// Handle persistente (File System Access API) do arquivo aberto, usado para
-// reabrir em 1 clique a partir do histórico. Pode ser null (Firefox, input
-// file comum, drag&drop sem suporte à API).
 let currentFileHandle = null;
 const supportsFileHandle = typeof window.showOpenFilePicker === "function";
 
-// Thumbnail da capa (página 0), gerada uma única vez em loadFile().
 let currentCoverThumbnail = null;
-
-// Token de render para cancelar chamadas concorrentes
 let renderToken = 0;
 
-// Visualização: 0 = simples (padrão), 1 = dupla par-ímpar (ex.: 2-3),
-// 2 = dupla ímpar-par (ex.: 3-4). Em dupla, currentIndex = página da esquerda.
+// 0 = simples; 1 = dupla par-ímpar (2-3); 2 = dupla ímpar-par (3-4)
 let viewMode = 0;
-let spreadAnchor = 0; // página simples de onde o ciclo da dupla começou
+let spreadAnchor = 0;
 
 /* Zoom */
-let zoomLevel      = 1.0;
-const ZOOM_STEP    = 0.1;
-const BASE_SIZE    = 100;
+let zoomLevel = 1.0;
+const ZOOM_STEP = 0.1;
+const MIN_ZOOM  = 0.2;
+const MAX_ZOOM  = 4.0;
+const BASE_SIZE = 100;
 
 /* Referências DOM */
-const container       = document.getElementById("viewer-container");
-const img             = document.getElementById("comic-img");
-const dropZone        = document.getElementById("drop-zone");
-const fileInput       = document.getElementById("file-input");
-const errorMessage    = document.getElementById("error-message");
-const keyboardHint    = document.getElementById("keyboard-hint");
+const container        = document.getElementById("viewer-container");
+const img              = document.getElementById("comic-img");
+const dropZone         = document.getElementById("drop-zone");
+const fileInput        = document.getElementById("file-input");
+const errorMessage     = document.getElementById("error-message");
+const keyboardHint     = document.getElementById("keyboard-hint");
 const loadingIndicator = document.getElementById("loading-indicator");
-const pageInfoEl      = document.getElementById("page-info");
-const gotoOverlay     = document.getElementById("goto-overlay");
-const gotoInput       = document.getElementById("goto-input");
-const historyBar      = document.getElementById("history-bar");
-const historyItemsEl  = document.getElementById("history-items");
-
-// ---------------------------------------------------------------------------
-// Drag / Panning (mouse e touch)
-// ---------------------------------------------------------------------------
-let isDragging = false, startX, startY, scrollLeft, scrollTop;
-
-container.addEventListener("mousedown", e => {
-    isDragging = true;
-    startX = e.pageX; startY = e.pageY;
-    scrollLeft = container.scrollLeft; scrollTop = container.scrollTop;
-});
-window.addEventListener("mouseup", () => { isDragging = false; });
-container.addEventListener("mousemove", e => {
-    if (!isDragging) return;
-    container.scrollLeft = scrollLeft - (e.pageX - startX);
-    container.scrollTop  = scrollTop  - (e.pageY - startY);
-});
-
-let touchStartX, touchStartY, touchScrollLeft, touchScrollTop;
-container.addEventListener("touchstart", e => {
-    if (e.touches.length !== 1) return;
-    touchStartX = e.touches[0].pageX;
-    touchStartY = e.touches[0].pageY;
-    touchScrollLeft = container.scrollLeft;
-    touchScrollTop  = container.scrollTop;
-}, { passive: true });
-container.addEventListener("touchmove", e => {
-    if (e.touches.length !== 1) return;
-    container.scrollLeft = touchScrollLeft - (e.touches[0].pageX - touchStartX);
-    container.scrollTop  = touchScrollTop  - (e.touches[0].pageY - touchStartY);
-}, { passive: true });
-
-// Zoom com Ctrl + scroll do mouse
-container.addEventListener("wheel", e => {
-    if (!e.ctrlKey) return;
-    e.preventDefault();
-    if (e.deltaY < 0) zoomIn(); else zoomOut();
-}, { passive: false });
-
-// ---------------------------------------------------------------------------
-// Upload / Drop
-// ---------------------------------------------------------------------------
-// Chrome/Edge: showOpenFilePicker() dá um handle persistente (reabertura em
-// 1 clique via histórico). Outros navegadores: <input type="file"> normal.
-async function handleDropZoneClick() {
-    if (!supportsFileHandle) {
-        fileInput.click();
-        return;
-    }
-    try {
-        const [handle] = await window.showOpenFilePicker({
-            types: [{
-                description: "Quadrinhos (CBZ/PDF)",
-                accept: { "application/zip": [".cbz"], "application/pdf": [".pdf"] }
-            }],
-            excludeAcceptAllOption: false,
-            multiple: false
-        });
-        const file = await handle.getFile();
-        currentFileHandle = handle;
-        await loadFile(file);
-    } catch (err) {
-        if (err.name !== "AbortError") console.error("Erro ao abrir arquivo:", err);
-    }
-}
-
-dropZone.onclick = handleDropZoneClick;
-fileInput.onchange = e => {
-    if (e.target.files.length > 0) {
-        currentFileHandle = null;
-        loadFile(e.target.files[0]);
-    }
-};
-
-// Contador de profundidade evita "piscar" ao mover sobre filhos
-let dragDepth = 0;
-document.addEventListener('dragover', e => e.preventDefault());
-dropZone.addEventListener('dragenter', () => { dragDepth++; dropZone.classList.add('drag-over'); });
-dropZone.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; dropZone.classList.remove('drag-over'); } });
-document.addEventListener('drop', async e => {
-    e.preventDefault();
-    dragDepth = 0;
-    dropZone.classList.remove('drag-over');
-    if (e.dataTransfer.files.length === 0) return;
-
-    // Tenta obter um handle persistente também no drag&drop (Chrome/Edge).
-    let handle = null;
-    try {
-        const item = e.dataTransfer.items && e.dataTransfer.items[0];
-        if (item && typeof item.getAsFileSystemHandle === "function") {
-            handle = await item.getAsFileSystemHandle();
-        }
-    } catch { /* ignorado, segue sem handle */ }
-
-    currentFileHandle = handle;
-    loadFile(e.dataTransfer.files[0]);
-});
+const pageInfoEl       = document.getElementById("page-info");
+const gotoOverlay      = document.getElementById("goto-overlay");
+const gotoInput        = document.getElementById("goto-input");
+const gotoLabel        = document.getElementById("goto-label");
+const historyBar       = document.getElementById("history-bar");
+const historyItemsEl   = document.getElementById("history-items");
 
 // ---------------------------------------------------------------------------
 // Utilitários de UI
 // ---------------------------------------------------------------------------
+let errorTimer = null;
 function showError(message) {
-    errorMessage.textContent = message;
-    errorMessage.style.display = "block";
-    setTimeout(() => { errorMessage.style.display = "none"; }, 5000);
+  errorMessage.textContent = message;
+  errorMessage.style.display = "block";
+  if (errorTimer) clearTimeout(errorTimer);
+  errorTimer = setTimeout(() => {
+    errorMessage.style.display = "none";
+    errorTimer = null;
+  }, 5000);
 }
 
+let loadingTimer = null;
 function showLoading(show) {
-    loadingIndicator.style.display = show ? "block" : "none";
+  if (show) {
+    if (loadingTimer) return;
+    loadingTimer = setTimeout(() => {
+      loadingIndicator.style.display = "block";
+    }, 150);
+  } else {
+    if (loadingTimer) { clearTimeout(loadingTimer); loadingTimer = null; }
+    loadingIndicator.style.display = "none";
+  }
 }
 
+let hintTimer = null;
 function showKeyboardHint() {
-    keyboardHint.style.display = "block";
-    setTimeout(() => { keyboardHint.style.display = "none"; }, 3000);
+  keyboardHint.style.display = "block";
+  if (hintTimer) clearTimeout(hintTimer);
+  hintTimer = setTimeout(() => {
+    keyboardHint.style.display = "none";
+    hintTimer = null;
+  }, 3000);
 }
 
 function updateTabTitle(filename) {
-    if (filename) {
-        let name = filename.replace(/\.(cbz|pdf|zip)$/i, '').replace(/_/g, ' ');
-        document.title = `${name} - Comic Web Reader`;
-    } else {
-        document.title = 'Comic Web Reader - v5.1';
-    }
+  if (filename) {
+    const name = filename.replace(/\.(cbz|zip|pdf)$/i, "").replace(/_/g, " ");
+    document.title = `${name} - Comic Web Reader`;
+  } else {
+    document.title = "Comic Web Reader - v5.2";
+  }
 }
 
 // Wrapper seguro para localStorage
 const Storage = {
-    get(key) {
-        try { return localStorage.getItem(key); } catch { return null; }
-    },
-    set(key, value) {
-        try { localStorage.setItem(key, value); } catch { /* ignorado */ }
-    }
+  get(key) {
+    try { return localStorage.getItem(key); } catch { return null; }
+  },
+  set(key, value) {
+    try { localStorage.setItem(key, value); } catch { /* ignorado */ }
+  },
+  remove(key) {
+    try { localStorage.removeItem(key); } catch { /* ignorado */ }
+  }
 };
 
 // ---------------------------------------------------------------------------
 // Histórico de leitura (IndexedDB)
-// Guarda até N entradas: nome do arquivo, handle persistente (quando
-// disponível), progresso, contagem de páginas, thumbnail e timestamp.
-// Independente do wrapper "Storage" (localStorage) usado para o progresso.
 // ---------------------------------------------------------------------------
 const HISTORY_DB_NAME    = "ComicReaderHistoryDB";
 const HISTORY_DB_VERSION = 1;
@@ -641,546 +673,899 @@ const HISTORY_MAX_ITEMS  = 10;
 let historyDbPromise = null;
 
 function openHistoryDB() {
-    if (historyDbPromise) return historyDbPromise;
-    historyDbPromise = new Promise((resolve, reject) => {
-        if (!("indexedDB" in window)) { reject(new Error("IndexedDB indisponível")); return; }
-        const req = indexedDB.open(HISTORY_DB_NAME, HISTORY_DB_VERSION);
-        req.onupgradeneeded = () => {
-            const db = req.result;
-            if (!db.objectStoreNames.contains(HISTORY_STORE)) {
-                db.createObjectStore(HISTORY_STORE, { keyPath: "fileName" });
-            }
-        };
-        req.onsuccess = () => resolve(req.result);
-        req.onerror   = () => reject(req.error);
-    });
-    return historyDbPromise;
+  if (historyDbPromise) return historyDbPromise;
+  historyDbPromise = new Promise((resolve, reject) => {
+    if (!("indexedDB" in window)) { reject(new Error("IndexedDB indisponível")); return; }
+    const req = indexedDB.open(HISTORY_DB_NAME, HISTORY_DB_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(HISTORY_STORE)) {
+        db.createObjectStore(HISTORY_STORE, { keyPath: "fileName" });
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror   = () => reject(req.error);
+  });
+  return historyDbPromise;
 }
 
 async function historyGetAll() {
-    try {
-        const db = await openHistoryDB();
-        return await new Promise((resolve, reject) => {
-            const tx  = db.transaction(HISTORY_STORE, "readonly");
-            const req = tx.objectStore(HISTORY_STORE).getAll();
-            req.onsuccess = () => resolve(req.result || []);
-            req.onerror   = () => reject(req.error);
-        });
-    } catch {
-        return [];
-    }
+  try {
+    const db = await openHistoryDB();
+    return await new Promise((resolve, reject) => {
+      const tx  = db.transaction(HISTORY_STORE, "readonly");
+      const req = tx.objectStore(HISTORY_STORE).getAll();
+      req.onsuccess = () => resolve(req.result || []);
+      req.onerror   = () => reject(req.error);
+    });
+  } catch {
+    return [];
+  }
+}
+
+async function historyGet(fileName) {
+  try {
+    const db = await openHistoryDB();
+    return await new Promise((resolve, reject) => {
+      const tx  = db.transaction(HISTORY_STORE, "readonly");
+      const req = tx.objectStore(HISTORY_STORE).get(fileName);
+      req.onsuccess = () => resolve(req.result || undefined);
+      req.onerror   = () => reject(req.error);
+    });
+  } catch {
+    return undefined;
+  }
 }
 
 async function historyPut(entry) {
-    try {
-        const db = await openHistoryDB();
-        await new Promise((resolve, reject) => {
-            const tx = db.transaction(HISTORY_STORE, "readwrite");
-            tx.objectStore(HISTORY_STORE).put(entry);
-            tx.oncomplete = () => resolve();
-            tx.onerror    = () => reject(tx.error);
-        });
-    } catch { /* best-effort: falha aqui não afeta a leitura */ }
+  try {
+    const db = await openHistoryDB();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(HISTORY_STORE, "readwrite");
+      tx.objectStore(HISTORY_STORE).put(entry);
+      tx.oncomplete = () => resolve();
+      tx.onerror    = () => reject(tx.error);
+    });
+  } catch { /* best-effort */ }
 }
 
 async function historyDelete(fileName) {
-    try {
-        const db = await openHistoryDB();
-        await new Promise((resolve, reject) => {
-            const tx = db.transaction(HISTORY_STORE, "readwrite");
-            tx.objectStore(HISTORY_STORE).delete(fileName);
-            tx.oncomplete = () => resolve();
-            tx.onerror    = () => reject(tx.error);
-        });
-    } catch { /* best-effort */ }
+  try {
+    const db = await openHistoryDB();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(HISTORY_STORE, "readwrite");
+      tx.objectStore(HISTORY_STORE).delete(fileName);
+      tx.oncomplete = () => resolve();
+      tx.onerror    = () => reject(tx.error);
+    });
+  } catch { /* best-effort */ }
+  Storage.remove("prog_" + fileName);
 }
 
-// Mantém no máximo HISTORY_MAX_ITEMS entradas, apagando as mais antigas.
 async function pruneHistory() {
-    const items = (await historyGetAll()).sort((a, b) => b.timestamp - a.timestamp);
-    if (items.length <= HISTORY_MAX_ITEMS) return;
-    const excedentes = items.slice(HISTORY_MAX_ITEMS);
-    for (const entry of excedentes) {
-        await historyDelete(entry.fileName);
-    }
+  const items = (await historyGetAll()).sort((a, b) => b.timestamp - a.timestamp);
+  if (items.length <= HISTORY_MAX_ITEMS) return;
+  const excedentes = items.slice(HISTORY_MAX_ITEMS);
+  for (const entry of excedentes) {
+    await historyDelete(entry.fileName);
+  }
 }
 
-// Miniatura da CAPA (página 0), gerada uma vez por arquivo aberto.
-// Retorna null em caso de falha, para nunca interromper a leitura.
+// ---------------------------------------------------------------------------
+// Miniatura da capa
+// ---------------------------------------------------------------------------
 async function generateCoverThumbnail(reader) {
+  try {
+    const blob = await reader.getPage(0);
+    if (!blob) return null;
+    const url = URL.createObjectURL(blob);
     try {
-        const blob = await reader.getPage(0);
-        const url = URL.createObjectURL(blob);
-        try {
-            const coverImg = await new Promise((resolve, reject) => {
-                const temp = new Image();
-                temp.onload  = () => resolve(temp);
-                temp.onerror = () => reject(new Error("Falha ao decodificar a capa"));
-                temp.src = url;
-            });
+      const coverImg = await new Promise((resolve, reject) => {
+        const temp = new Image();
+        temp.onload  = () => resolve(temp);
+        temp.onerror = () => reject(new Error("Falha ao decodificar a capa"));
+        temp.src = url;
+      });
 
-            // Quadro 100x156 (~1,56:1), encaixe "contain" sem cortar a capa
-            const w = 100, h = 156;
-            const canvas = document.createElement("canvas");
-            canvas.width = w; canvas.height = h;
-            const ctx = canvas.getContext("2d");
+      const w = 100, h = 156;
+      const canvas = document.createElement("canvas");
+      canvas.width = w; canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#111";
+      ctx.fillRect(0, 0, w, h);
 
-            ctx.fillStyle = "#111";
-            ctx.fillRect(0, 0, w, h);
+      const iw = coverImg.naturalWidth, ih = coverImg.naturalHeight;
+      if (!iw || !ih) return null;
+      const scale = Math.min(w / iw, h / ih);
+      const dw = iw * scale, dh = ih * scale;
+      const dx = (w - dw) / 2, dy = (h - dh) / 2;
 
-            const iw = coverImg.naturalWidth, ih = coverImg.naturalHeight;
-            const scale = Math.min(w / iw, h / ih);
-            const dw = iw * scale, dh = ih * scale;
-            const dx = (w - dw) / 2, dy = (h - dh) / 2;
-
-            ctx.drawImage(coverImg, 0, 0, iw, ih, dx, dy, dw, dh);
-            return canvas.toDataURL("image/jpeg", 0.6);
-        } finally {
-            URL.revokeObjectURL(url);
-        }
-    } catch (err) {
-        console.error("Falha ao gerar thumbnail da capa:", err);
-        return null;
-    }
-}
-
-// Atualiza (ou cria) a entrada de histórico da HQ atual (fire-and-forget).
-async function updateHistoryEntry() {
-    if (!currentReader || !currentFileName) return;
-    const entry = {
-        fileName: currentFileName,
-        currentIndex: currentIndex,
-        pageCount: currentReader.pageCount,
-        timestamp: Date.now()
-    };
-    if (currentCoverThumbnail) entry.thumbnail = currentCoverThumbnail;
-    if (currentFileHandle) entry.fileHandle = currentFileHandle;
-    await historyPut(entry);
-}
-
-// Barra de histórico com as últimas HQs lidas; some quando não há itens.
-async function renderHistoryBar() {
-    const items = (await historyGetAll())
-        .sort((a, b) => b.timestamp - a.timestamp)
-        .slice(0, HISTORY_MAX_ITEMS);
-
-    historyItemsEl.innerHTML = "";
-
-    if (items.length === 0) {
-        historyBar.classList.remove("visible");
-        return;
-    }
-    historyBar.classList.add("visible");
-
-    for (const entry of items) {
-        const item = document.createElement("div");
-        item.className = "history-item";
-        item.title = entry.fileName;
-
-        const thumb = document.createElement("img");
-        thumb.className = "history-thumb";
-        thumb.alt = entry.fileName;
-        if (entry.thumbnail) thumb.src = entry.thumbnail;
-
-        const progress = document.createElement("div");
-        progress.className = "history-progress";
-        const fill = document.createElement("div");
-        fill.className = "history-progress-fill";
-        const pct = entry.pageCount
-            ? Math.round(((entry.currentIndex + 1) / entry.pageCount) * 100)
-            : 0;
-        fill.style.width = pct + "%";
-        progress.appendChild(fill);
-
-        const name = document.createElement("div");
-        name.className = "history-name";
-        name.textContent = entry.fileName.replace(/\.(cbz|pdf)$/i, "");
-
-        const deleteBtn = document.createElement("button");
-        deleteBtn.className = "history-delete-btn";
-        deleteBtn.type = "button";
-        deleteBtn.textContent = "✕";
-        deleteBtn.title = "Remover do histórico";
-        deleteBtn.setAttribute("aria-label", "Remover " + entry.fileName + " do histórico");
-        deleteBtn.addEventListener("click", async (ev) => {
-            ev.stopPropagation(); // não deve disparar resumeFromHistory no item pai
-            await historyDelete(entry.fileName);
-            renderHistoryBar();
-        });
-
-        item.appendChild(thumb);
-        item.appendChild(progress);
-        item.appendChild(name);
-        item.appendChild(deleteBtn);
-
-        item.addEventListener("click", () => resumeFromHistory(entry));
-        historyItemsEl.appendChild(item);
-    }
-}
-
-// Reabre a HQ a partir de um handle persistente (Chrome/Edge). Sem handle
-// válido, cai no seletor de arquivo; o progresso salvo (Storage) retoma
-// a leitura sozinho ao reabrir o mesmo arquivo por nome.
-async function resumeFromHistory(entry) {
-    if (entry.fileHandle) {
-        try {
-            let perm = await entry.fileHandle.queryPermission({ mode: "read" });
-            if (perm !== "granted") {
-                perm = await entry.fileHandle.requestPermission({ mode: "read" });
-            }
-            if (perm === "granted") {
-                const file = await entry.fileHandle.getFile();
-                currentFileHandle = entry.fileHandle;
-                await loadFile(file);
-                return;
-            }
-        } catch (err) {
-            console.error("Falha ao reabrir handle do histórico:", err);
-        }
-    }
-    showError(`Selecione o arquivo "${entry.fileName}" para retomar a leitura.`);
-    handleDropZoneClick();
-}
-
-// ---------------------------------------------------------------------------
-// Carregamento do arquivo
-// ---------------------------------------------------------------------------
-async function loadFile(file) {
-    try {
-        if (currentReader) { currentReader.close(); currentReader = null; }
-
-        if (!file.name.toLowerCase().match(/\.(cbz|pdf)$/)) {
-            showError("Por favor, selecione um arquivo .cbz ou .pdf válido");
-            return;
-        }
-
-        showLoading(true);
-        currentFileName = file.name;
-
-        currentReader = await ComicBookReader.loadFile(file);
-        await currentReader.load();
-
-        // Capa capturada uma única vez, independe da página inicial (resume)
-        currentCoverThumbnail = await generateCoverThumbnail(currentReader);
-
-        const saved = parseInt(Storage.get("prog_" + file.name)) || 0;
-        currentIndex = Math.max(0, Math.min(saved, currentReader.pageCount - 1));
-
-        // Registra o histórico já na abertura e poda o excedente
-        await updateHistoryEntry();
-        await pruneHistory();
-
-        zoomLevel = 1.0;
-        viewMode = 0;
-
-        dropZone.style.display = "none";
-        container.style.display = "block";
-        historyBar.classList.remove("visible");
-
-        await renderPage();
-        updateTabTitle(file.name);
-        showKeyboardHint();
-
-    } catch (error) {
-        console.error("Erro ao carregar arquivo:", error);
-        showError(error.message || "Erro ao carregar arquivo. Verifique se é um CBZ ou PDF válido.");
+      ctx.drawImage(coverImg, 0, 0, iw, ih, dx, dy, dw, dh);
+      return canvas.toDataURL("image/jpeg", 0.6);
     } finally {
-        showLoading(false);
+      URL.revokeObjectURL(url);
     }
+  } catch (err) {
+    console.error("Falha ao gerar thumbnail da capa:", err);
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Atualização do histórico (debounce + mesclagem com entrada existente)
+// ---------------------------------------------------------------------------
+let historyUpdateTimer = null;
+let historyQueue = Promise.resolve();
+
+async function updateHistoryEntry() {
+  if (!currentReader || !currentFileName) return;
+  const existing = await historyGet(currentFileName);
+  const entry = {
+    fileName: currentFileName,
+    currentIndex: currentIndex,
+    pageCount: currentReader.pageCount,
+    timestamp: Date.now(),
+    thumbnail: currentCoverThumbnail || (existing && existing.thumbnail) || null,
+    fileHandle: currentFileHandle || (existing && existing.fileHandle) || null
+  };
+  await historyPut(entry);
+}
+
+function scheduleHistoryUpdate() {
+  if (historyUpdateTimer) clearTimeout(historyUpdateTimer);
+  historyUpdateTimer = setTimeout(() => {
+    historyUpdateTimer = null;
+    historyQueue = historyQueue.then(updateHistoryEntry).catch(() => {});
+  }, 500);
+}
+
+function cancelScheduledHistoryUpdate() {
+  if (historyUpdateTimer) {
+    clearTimeout(historyUpdateTimer);
+    historyUpdateTimer = null;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Barra de histórico
+// ---------------------------------------------------------------------------
+async function renderHistoryBar() {
+  const items = (await historyGetAll())
+    .sort((a, b) => b.timestamp - a.timestamp)
+    .slice(0, HISTORY_MAX_ITEMS);
+
+  historyItemsEl.innerHTML = "";
+
+  if (items.length === 0) {
+    historyBar.classList.remove("visible");
+    return;
+  }
+  historyBar.classList.add("visible");
+
+  for (const entry of items) {
+    const item = document.createElement("div");
+    item.className = "history-item";
+    item.title = entry.fileName;
+    item.setAttribute("role", "button");
+    item.tabIndex = 0;
+    item.setAttribute("aria-label", `Continuar lendo ${entry.fileName}`);
+    item.addEventListener("click", () => resumeFromHistory(entry));
+    item.addEventListener("keydown", e => {
+      if (e.target !== item) return;
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        item.click();
+      }
+    });
+
+    const thumb = document.createElement("img");
+    thumb.className = "history-thumb";
+    thumb.alt = "";
+    if (entry.thumbnail) thumb.src = entry.thumbnail;
+
+    const progress = document.createElement("div");
+    progress.className = "history-progress";
+    const fill = document.createElement("div");
+    fill.className = "history-progress-fill";
+    const pct = entry.pageCount
+      ? Math.min(100, Math.max(0, Math.round(((entry.currentIndex + 1) / entry.pageCount) * 100)))
+      : 0;
+    fill.style.width = pct + "%";
+    progress.appendChild(fill);
+
+    const name = document.createElement("div");
+    name.className = "history-name";
+    name.textContent = entry.fileName;
+
+    const deleteBtn = document.createElement("button");
+    deleteBtn.className = "history-delete-btn";
+    deleteBtn.type = "button";
+    deleteBtn.textContent = "✕";
+    deleteBtn.title = "Remover do histórico";
+    deleteBtn.setAttribute("aria-label", "Remover " + entry.fileName + " do histórico");
+    deleteBtn.addEventListener("click", async (ev) => {
+      ev.stopPropagation();
+      await historyDelete(entry.fileName);
+      renderHistoryBar();
+    });
+
+    item.appendChild(thumb);
+    item.appendChild(progress);
+    item.appendChild(name);
+    item.appendChild(deleteBtn);
+
+    historyItemsEl.appendChild(item);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Reabrir a partir do histórico
+// ---------------------------------------------------------------------------
+async function resumeFromHistory(entry) {
+  if (entry.fileHandle && typeof entry.fileHandle.queryPermission === "function") {
+    try {
+      let perm = await entry.fileHandle.queryPermission({ mode: "read" });
+      if (perm !== "granted") {
+        perm = await entry.fileHandle.requestPermission({ mode: "read" });
+      }
+      if (perm === "granted") {
+        const file = await entry.fileHandle.getFile();
+        await loadFile(file, entry.fileHandle);
+        return;
+      }
+    } catch (err) {
+      console.error("Falha ao reabrir handle do histórico:", err);
+    }
+  }
+  showError(`Selecione o arquivo "${entry.fileName}" para retomar a leitura.`);
+  handleDropZoneClick();
+}
+
+// ---------------------------------------------------------------------------
+// Carregamento do arquivo (transacional: só troca o leitor após sucesso)
+// ---------------------------------------------------------------------------
+async function loadFile(file, fileHandle = null) {
+  const name = file && file.name ? file.name : "";
+  if (!/\.(cbz|zip|pdf)$/i.test(name)) {
+    showError("Por favor, selecione um arquivo .cbz, .zip ou .pdf válido");
+    return;
+  }
+
+  // Garante que o progresso do livro anterior seja gravado antes da troca.
+  cancelScheduledHistoryUpdate();
+  try { await historyQueue; } catch { /* ignorado */ }
+
+  showLoading(true);
+  let newReader = null;
+
+  try {
+    newReader = await ComicBookReader.loadFile(file);
+    await newReader.load();
+
+    // Sucesso: invalida renders antigos e só então fecha o leitor anterior.
+    renderToken++;
+    if (currentReader) { currentReader.close(); currentReader = null; }
+
+    currentReader = newReader;
+    newReader = null;
+    currentFileHandle = fileHandle || null;
+    currentFileName = name;
+
+    // Remove a imagem do livro anterior para não exibir conteúdo obsoleto.
+    if (currentObjectURL) { URL.revokeObjectURL(currentObjectURL); currentObjectURL = null; }
+    img.removeAttribute("src");
+
+    currentCoverThumbnail = await generateCoverThumbnail(currentReader);
+
+    const saved = parseInt(Storage.get("prog_" + name), 10) || 0;
+    currentIndex = Math.max(0, Math.min(saved, currentReader.pageCount - 1));
+
+    zoomLevel = 1.0;
+    viewMode = 0;
+    spreadAnchor = 0;
+
+    dropZone.style.display = "none";
+    container.style.display = "block";
+    historyBar.classList.remove("visible");
+
+    await updateHistoryEntry();
+    await pruneHistory();
+
+    await renderPage();
+    updateTabTitle(name);
+    showKeyboardHint();
+  } catch (error) {
+    if (newReader) { try { newReader.close(); } catch { /* ignorado */ } }
+    console.error("Erro ao carregar arquivo:", error);
+    showError(error.message || "Erro ao carregar arquivo. Verifique se é um CBZ ou PDF válido.");
+  } finally {
+    showLoading(false);
+  }
 }
 
 // ---------------------------------------------------------------------------
 // Renderização de página (token evita renders concorrentes)
 // ---------------------------------------------------------------------------
 async function renderPage() {
-    const myToken = ++renderToken;
+  if (!currentReader) return;
+  const myToken = ++renderToken;
 
-    img.style.opacity = 0;
-    showLoading(true);
+  img.style.opacity = 0;
+  showLoading(true);
 
-    await new Promise(r => setTimeout(r, 50));
+  try {
+    const blob = viewMode === 0
+      ? await currentReader.getPage(currentIndex)
+      : await buildSpreadBlob(currentIndex);
 
-    if (myToken !== renderToken) return;
+    if (myToken !== renderToken || !currentReader) return;
+    if (!blob) throw new Error(`Erro ao carregar página ${currentIndex + 1}`);
 
+    const url = URL.createObjectURL(blob);
     try {
-        if (currentObjectURL) {
-            URL.revokeObjectURL(currentObjectURL);
-            currentObjectURL = null;
-        }
-
-        const blob = viewMode === 0
-            ? await currentReader.getPage(currentIndex)
-            : await buildSpreadBlob(currentIndex);
-
-        if (myToken !== renderToken) return;
-
-        currentObjectURL = URL.createObjectURL(blob);
-
-        await new Promise((resolve, reject) => {
-            img.onload = () => { img.onload = null; img.onerror = null; resolve(); };
-            img.onerror = () => { img.onload = null; img.onerror = null; reject(new Error(`Erro ao carregar página ${currentIndex + 1}`)); };
-            img.src = currentObjectURL;
-        });
-
-        if (myToken !== renderToken) return;
-
-        img.style.opacity = 1;
-        container.scrollTop  = 0;
-        container.scrollLeft = 0;
-
-        pageInfoEl.textContent = viewMode === 0
-            ? `${currentIndex + 1} / ${currentReader.pageCount}`
-            : `${currentIndex + 1}-${currentIndex + 2} / ${currentReader.pageCount}`;
-        Storage.set("prog_" + currentFileName, currentIndex);
-
-        updateHistoryEntry();
-
-        applyZoom();
-
-        prefetchPage(currentIndex + (viewMode === 0 ? 1 : 2));
-
-    } catch (error) {
-        if (myToken !== renderToken) return;
-        console.error("Erro ao renderizar página:", error);
-        showError(error.message || "Erro ao carregar página. Tente novamente.");
-        img.style.opacity = 1;
-    } finally {
-        if (myToken === renderToken) showLoading(false);
+      const pre = new Image();
+      pre.src = url;
+      await pre.decode();
+    } catch {
+      URL.revokeObjectURL(url);
+      throw new Error(`Erro ao carregar página ${currentIndex + 1}`);
     }
+
+    if (myToken !== renderToken) { URL.revokeObjectURL(url); return; }
+
+    const oldUrl = currentObjectURL;
+    currentObjectURL = url;
+    img.src = url;
+    img.style.opacity = 1;
+    if (oldUrl) URL.revokeObjectURL(oldUrl);
+
+    container.scrollTop  = 0;
+    container.scrollLeft = 0;
+
+    if (viewMode === 0) {
+      pageInfoEl.textContent = `${currentIndex + 1} / ${currentReader.pageCount}`;
+      img.alt = `Página ${currentIndex + 1} de ${currentReader.pageCount}`;
+    } else {
+      pageInfoEl.textContent = `${currentIndex + 1}-${currentIndex + 2} / ${currentReader.pageCount}`;
+      img.alt = `Páginas ${currentIndex + 1} e ${currentIndex + 2} de ${currentReader.pageCount}`;
+    }
+
+    Storage.set("prog_" + currentFileName, currentIndex);
+    scheduleHistoryUpdate();
+    applyZoom();
+    prefetchNextPages();
+  } catch (error) {
+    if (myToken !== renderToken) return;
+    console.error("Erro ao renderizar página:", error);
+    showError(error.message || "Erro ao carregar página. Tente novamente.");
+    img.style.opacity = 1;
+  } finally {
+    if (myToken === renderToken) showLoading(false);
+  }
 }
 
-// Pré-carregamento silencioso da próxima página
-function prefetchPage(index) {
-    if (!currentReader || index < 0 || index >= currentReader.pageCount) return;
-    currentReader.getPage(index).catch(() => {});
+function prefetchNextPages() {
+  if (!currentReader) return;
+  const offsets = viewMode === 0 ? [1, 2] : [2, 3];
+  for (const off of offsets) {
+    const idx = currentIndex + off;
+    if (idx >= 0 && idx < currentReader.pageCount) {
+      currentReader.getPage(idx).catch(() => {});
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
 // Página dupla
 // ---------------------------------------------------------------------------
-// Índice (0-based) da página da esquerda do par que contém idx, ou -1 se o
-// par não existe (antes da 1ª ou depois da última página).
-// modo 1 = par-ímpar (páginas 2-3, 4-5...) | modo 2 = ímpar-par (1-2, 3-4...)
 function pairLeft(mode, idx) {
-    const wantOddIndex = (mode === 1);
-    const left = ((idx % 2 === 1) === wantOddIndex) ? idx : idx - 1;
-    return (left >= 0 && left + 1 < currentReader.pageCount) ? left : -1;
+  if (!currentReader) return -1;
+  const wantOddIndex = (mode === 1);
+  const left = ((idx % 2 === 1) === wantOddIndex) ? idx : idx - 1;
+  return (left >= 0 && left + 1 < currentReader.pageCount) ? left : -1;
 }
 
-// Junta duas páginas lado a lado numa única imagem (mesma altura)
 async function buildSpreadBlob(index) {
-    const [b1, b2] = await Promise.all([
-        currentReader.getPage(index),
-        currentReader.getPage(index + 1)
-    ]);
-    const urls = [URL.createObjectURL(b1), URL.createObjectURL(b2)];
-    try {
-        const imgs = await Promise.all(urls.map(u => new Promise((resolve, reject) => {
-            const im = new Image();
-            im.onload  = () => resolve(im);
-            im.onerror = () => reject(new Error("Erro ao montar a página dupla"));
-            im.src = u;
-        })));
-        const h  = Math.max(imgs[0].naturalHeight, imgs[1].naturalHeight);
-        const w0 = Math.round(imgs[0].naturalWidth * h / imgs[0].naturalHeight);
-        const w1 = Math.round(imgs[1].naturalWidth * h / imgs[1].naturalHeight);
-        const canvas = document.createElement("canvas");
-        canvas.width = w0 + w1;
-        canvas.height = h;
-        const ctx = canvas.getContext("2d");
-        ctx.drawImage(imgs[0], 0, 0, w0, h);
-        ctx.drawImage(imgs[1], w0, 0, w1, h);
-        return await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
-    } finally {
-        urls.forEach(u => URL.revokeObjectURL(u));
-    }
+  if (!currentReader) throw new Error("Nenhum quadrinho aberto");
+  const [b1, b2] = await Promise.all([
+    currentReader.getPage(index),
+    currentReader.getPage(index + 1)
+  ]);
+  const urls = [URL.createObjectURL(b1), URL.createObjectURL(b2)];
+  try {
+    const imgs = await Promise.all(urls.map(u => new Promise((resolve, reject) => {
+      const im = new Image();
+      im.onload  = () => resolve(im);
+      im.onerror = () => reject(new Error("Erro ao montar a página dupla"));
+      im.src = u;
+    })));
+
+    const naturalH = Math.max(imgs[0].naturalHeight, imgs[1].naturalHeight);
+    if (!naturalH) throw new Error("Imagem inválida na página dupla");
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const maxH = Math.min(3000, Math.round((window.innerHeight || 1080) * dpr * 1.25));
+    const h = Math.min(naturalH, maxH);
+    const h0 = imgs[0].naturalHeight || h;
+    const h1 = imgs[1].naturalHeight || h;
+    const w0 = Math.max(1, Math.round(imgs[0].naturalWidth * h / h0));
+    const w1 = Math.max(1, Math.round(imgs[1].naturalWidth * h / h1));
+
+    const canvas = document.createElement("canvas");
+    canvas.width = w0 + w1;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d", { alpha: false });
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(imgs[0], 0, 0, w0, h);
+    ctx.drawImage(imgs[1], w0, 0, w1, h);
+
+    return await new Promise((resolve, reject) => {
+      canvas.toBlob(
+        b => b ? resolve(b) : reject(new Error("Falha ao montar a página dupla")),
+        "image/jpeg",
+        0.92
+      );
+    });
+  } finally {
+    urls.forEach(u => URL.revokeObjectURL(u));
+  }
 }
 
 // Ciclo: simples → par-ímpar → ímpar-par → simples (pula estados impossíveis)
 function cycleSpread() {
-    if (!currentReader) return;
-    if (viewMode === 0) spreadAnchor = currentIndex;
-    let next = viewMode + 1;
-    while (next <= 2 && pairLeft(next, spreadAnchor) === -1) next++;
-    if (next > 2) {
-        if (viewMode === 0) return;      // nenhum par possível (ex.: 1 página)
-        currentIndex = currentIndex + 1; // sai na última página do par, em simples
-        viewMode = 0;
-    } else {
-        viewMode = next;
-        currentIndex = pairLeft(next, spreadAnchor);
-    }
-    renderPage();
+  if (!currentReader) return;
+  if (viewMode === 0) spreadAnchor = currentIndex;
+  let next = viewMode + 1;
+  while (next <= 2 && pairLeft(next, spreadAnchor) === -1) next++;
+  if (next > 2) {
+    if (viewMode === 0) return;
+    currentIndex = Math.min(currentIndex + 1, currentReader.pageCount - 1);
+    viewMode = 0;
+  } else {
+    viewMode = next;
+    currentIndex = pairLeft(next, spreadAnchor);
+  }
+  renderPage();
 }
 
 // ---------------------------------------------------------------------------
 // Zoom
 // ---------------------------------------------------------------------------
-function applyZoom() {
-    img.style.height = (BASE_SIZE * zoomLevel) + "%";
-    img.style.width  = 'auto';
+function clamp(value, min, max) {
+  return Math.min(max, Math.max(min, value));
 }
 
-function zoomIn()  { zoomLevel += ZOOM_STEP; applyZoom(); }
-function zoomOut() { if (zoomLevel > 0.2) { zoomLevel -= ZOOM_STEP; applyZoom(); } }
+function applyZoom() {
+  img.style.height = (BASE_SIZE * zoomLevel) + "%";
+  img.style.width  = "auto";
+}
+
+function setZoom(newZoom, clientX, clientY) {
+  const z = clamp(newZoom, MIN_ZOOM, MAX_ZOOM);
+  if (Math.abs(z - zoomLevel) < 0.0001) return;
+
+  const rect = container.getBoundingClientRect();
+  const px = clientX == null ? rect.width / 2 : clientX - rect.left;
+  const py = clientY == null ? rect.height / 2 : clientY - rect.top;
+  const oldW = container.scrollWidth || 1;
+  const oldH = container.scrollHeight || 1;
+  const rx = (container.scrollLeft + px) / oldW;
+  const ry = (container.scrollTop + py) / oldH;
+
+  zoomLevel = z;
+  applyZoom();
+
+  requestAnimationFrame(() => {
+    container.scrollLeft = rx * container.scrollWidth - px;
+    container.scrollTop  = ry * container.scrollHeight - py;
+  });
+}
+
+function zoomIn()  { setZoom(zoomLevel + ZOOM_STEP); }
+function zoomOut() { setZoom(zoomLevel - ZOOM_STEP); }
 
 function resetZoom() {
-    zoomLevel = 1.0;
-    img.style.height = BASE_SIZE + "%";
-    img.style.width  = 'auto';
-    container.scrollTop  = 0;
-    container.scrollLeft = 0;
+  zoomLevel = 1.0;
+  applyZoom();
+  container.scrollTop  = 0;
+  container.scrollLeft = 0;
 }
 
 // ---------------------------------------------------------------------------
-// Navegação (em dupla, sai para a simples seguinte/anterior ao par)
+// Navegação
 // ---------------------------------------------------------------------------
 function nextPage() {
-    if (!currentReader) return;
-    const last = currentReader.pageCount - 1;
-    if (viewMode !== 0) {
-        viewMode = 0;
-        currentIndex = Math.min(currentIndex + 2, last);
-        renderPage();
-    } else if (currentIndex < last) {
-        currentIndex++;
-        renderPage();
-    }
+  if (!currentReader) return;
+  const last = currentReader.pageCount - 1;
+  const wasSpread = viewMode !== 0;
+  viewMode = 0;
+  const target = Math.min(currentIndex + (wasSpread ? 2 : 1), last);
+  if (target === currentIndex && !wasSpread) return;
+  currentIndex = target;
+  renderPage();
 }
+
 function prevPage() {
-    if (!currentReader) return;
-    if (viewMode !== 0) {
-        viewMode = 0;
-        currentIndex = Math.max(currentIndex - 1, 0);
-        renderPage();
-    } else if (currentIndex > 0) {
-        currentIndex--;
-        renderPage();
-    }
+  if (!currentReader) return;
+  const wasSpread = viewMode !== 0;
+  viewMode = 0;
+  const target = Math.max(currentIndex - 1, 0);
+  if (target === currentIndex && !wasSpread) return;
+  currentIndex = target;
+  renderPage();
 }
 
-// Navegação direta por página
-pageInfoEl.addEventListener("click", () => {
-    if (!currentReader) return;
-    gotoInput.max   = currentReader.pageCount;
-    gotoInput.value = currentIndex + 1;
-    document.getElementById("goto-label").textContent =
-        `Ir para a página (1 – ${currentReader.pageCount}):`;
-    gotoOverlay.classList.add("visible");
-    gotoInput.focus();
-    gotoInput.select();
-});
+// ---------------------------------------------------------------------------
+// Ir para página
+// ---------------------------------------------------------------------------
+function openGoto() {
+  if (!currentReader) return;
+  gotoInput.max   = currentReader.pageCount;
+  gotoInput.value = currentIndex + 1;
+  gotoLabel.textContent = `Ir para a página (1 – ${currentReader.pageCount}):`;
+  gotoOverlay.classList.add("visible");
+  gotoOverlay.setAttribute("aria-hidden", "false");
+  gotoInput.focus();
+  gotoInput.select();
+}
 
-function closeGoto() { gotoOverlay.classList.remove("visible"); }
+function closeGoto() {
+  gotoOverlay.classList.remove("visible");
+  gotoOverlay.setAttribute("aria-hidden", "true");
+}
 
 function confirmGoto() {
-    const val = parseInt(gotoInput.value);
-    if (!isNaN(val) && val >= 1 && val <= currentReader.pageCount) {
-        currentIndex = val - 1;
-        viewMode = 0;
-        renderPage();
-    }
-    closeGoto();
+  if (!currentReader) { closeGoto(); return; }
+  const val = parseInt(gotoInput.value, 10);
+  if (isNaN(val) || val < 1 || val > currentReader.pageCount) {
+    showError(`Informe uma página entre 1 e ${currentReader.pageCount}.`);
+    gotoInput.focus();
+    gotoInput.select();
+    return;
+  }
+  currentIndex = val - 1;
+  viewMode = 0;
+  closeGoto();
+  renderPage();
 }
-
-gotoInput.addEventListener("keydown", e => {
-    if (e.key === "Enter")  confirmGoto();
-    if (e.key === "Escape") closeGoto();
-});
-
-gotoOverlay.addEventListener("click", e => {
-    if (e.target === gotoOverlay) closeGoto();
-});
 
 // ---------------------------------------------------------------------------
 // Tela cheia
 // ---------------------------------------------------------------------------
 function toggleFullScreen() {
-    if (!document.fullscreenElement) {
-        document.documentElement.requestFullscreen().catch(err => {
-            showError(`Falha ao entrar em tela cheia: ${err.message}`);
-        });
-    } else {
-        document.exitFullscreen().catch(err => {
-            showError(`Falha ao sair de tela cheia: ${err.message}`);
-        });
+  if (!document.fullscreenElement) {
+    if (typeof document.documentElement.requestFullscreen !== "function") {
+      showError("Tela cheia não é suportada neste navegador.");
+      return;
     }
+    document.documentElement.requestFullscreen().catch(err => {
+      showError(`Falha ao entrar em tela cheia: ${err.message}`);
+    });
+  } else {
+    document.exitFullscreen().catch(err => {
+      showError(`Falha ao sair de tela cheia: ${err.message}`);
+    });
+  }
 }
 
 // ---------------------------------------------------------------------------
 // Fechar livro
 // ---------------------------------------------------------------------------
 function closeBook() {
-    if (currentObjectURL) { URL.revokeObjectURL(currentObjectURL); currentObjectURL = null; }
-    if (currentReader)    { currentReader.close(); currentReader = null; }
-    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  renderToken++;
+  cancelScheduledHistoryUpdate();
 
-    currentIndex     = 0;
-    viewMode         = 0;
-    currentFileName  = "";
-    currentFileHandle = null;
-    currentCoverThumbnail = null;
-    zoomLevel        = 1.0;
-    updateTabTitle(null);
+  if (currentObjectURL) { URL.revokeObjectURL(currentObjectURL); currentObjectURL = null; }
+  if (currentReader)    { currentReader.close(); currentReader = null; }
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  closeGoto();
 
-    container.style.display = "none";
-    dropZone.style.display  = "flex";
-    pageInfoEl.textContent  = "---";
+  currentIndex      = 0;
+  viewMode          = 0;
+  spreadAnchor      = 0;
+  currentFileName   = "";
+  currentFileHandle = null;
+  currentCoverThumbnail = null;
+  zoomLevel         = 1.0;
+  updateTabTitle(null);
 
-    renderHistoryBar();
+  img.removeAttribute("src");
+  img.style.opacity = 1;
+  img.style.height  = BASE_SIZE + "%";
+  container.scrollTop  = 0;
+  container.scrollLeft = 0;
+  container.style.display = "none";
+  dropZone.style.display  = "flex";
+  pageInfoEl.textContent  = "---";
+
+  renderHistoryBar();
 }
+
+// ---------------------------------------------------------------------------
+// Abrir arquivo
+// ---------------------------------------------------------------------------
+async function handleDropZoneClick() {
+  if (!supportsFileHandle) {
+    fileInput.click();
+    return;
+  }
+  try {
+    const [handle] = await window.showOpenFilePicker({
+      types: [{
+        description: "Quadrinhos (CBZ/ZIP/PDF)",
+        accept: {
+          "application/zip": [".cbz", ".zip"],
+          "application/pdf": [".pdf"]
+        }
+      }],
+      excludeAcceptAllOption: false,
+      multiple: false
+    });
+    if (!handle) return;
+    const file = await handle.getFile();
+    await loadFile(file, handle);
+  } catch (err) {
+    if (err && err.name === "AbortError") return;
+    console.error("Erro ao abrir arquivo:", err);
+    if (err && err.name === "SecurityError") {
+      fileInput.click();
+      return;
+    }
+    showError("Não foi possível abrir o arquivo.");
+  }
+}
+
+dropZone.addEventListener("click", handleDropZoneClick);
+dropZone.addEventListener("keydown", e => {
+  if (e.key === "Enter" || e.key === " ") {
+    e.preventDefault();
+    handleDropZoneClick();
+  }
+});
+
+fileInput.addEventListener("change", e => {
+  const file = e.target.files && e.target.files[0];
+  e.target.value = "";
+  if (file) loadFile(file, null);
+});
+
+// Contador de profundidade evita "piscar" ao mover sobre filhos
+let dragDepth = 0;
+document.addEventListener("dragover", e => e.preventDefault());
+dropZone.addEventListener("dragenter", e => {
+  e.preventDefault();
+  dragDepth++;
+  dropZone.classList.add("drag-over");
+});
+dropZone.addEventListener("dragleave", () => {
+  if (--dragDepth <= 0) {
+    dragDepth = 0;
+    dropZone.classList.remove("drag-over");
+  }
+});
+document.addEventListener("drop", async e => {
+  e.preventDefault();
+  dragDepth = 0;
+  dropZone.classList.remove("drag-over");
+  if (!e.dataTransfer || e.dataTransfer.files.length === 0) return;
+
+  // Captura o File ANTES de qualquer await: o DataTransfer é esvaziado
+  // assim que o handler assíncrono cede o controle ao event loop.
+  const file = e.dataTransfer.files[0];
+  const item = e.dataTransfer.items && e.dataTransfer.items[0];
+
+  let handle = null;
+  try {
+    if (item && typeof item.getAsFileSystemHandle === "function") {
+      handle = await item.getAsFileSystemHandle();
+      if (handle && handle.kind !== "file") handle = null;
+    }
+  } catch { /* segue sem handle */ }
+
+  loadFile(file, handle);
+});
+
+// ---------------------------------------------------------------------------
+// Drag / Panning (mouse)
+// ---------------------------------------------------------------------------
+let isDragging = false, startX = 0, startY = 0, scrollLeft = 0, scrollTop = 0;
+
+container.addEventListener("mousedown", e => {
+  if (e.button !== 0) return;
+  if (e.target.closest("#ui-overlay")) return;
+  isDragging = true;
+  startX = e.pageX; startY = e.pageY;
+  scrollLeft = container.scrollLeft; scrollTop = container.scrollTop;
+});
+window.addEventListener("mouseup", () => { isDragging = false; });
+container.addEventListener("mousemove", e => {
+  if (!isDragging) return;
+  container.scrollLeft = scrollLeft - (e.pageX - startX);
+  container.scrollTop  = scrollTop  - (e.pageY - startY);
+});
+
+// Duplo clique: alterna zoom 1x / 2x no ponto clicado
+container.addEventListener("dblclick", e => {
+  if (e.target.closest("#ui-overlay")) return;
+  if (zoomLevel > 1.01) resetZoom();
+  else setZoom(2, e.clientX, e.clientY);
+});
+
+// ---------------------------------------------------------------------------
+// Swipe horizontal (mobile) — usa o scroll nativo para pan
+// ---------------------------------------------------------------------------
+let touchStartX = 0, touchStartY = 0, touchActive = false;
+
+container.addEventListener("touchstart", e => {
+  if (e.touches.length !== 1 || e.target.closest("#ui-overlay")) {
+    touchActive = false;
+    return;
+  }
+  touchActive = true;
+  touchStartX = e.touches[0].pageX;
+  touchStartY = e.touches[0].pageY;
+}, { passive: true });
+
+container.addEventListener("touchend", e => {
+  if (!touchActive) return;
+  touchActive = false;
+  if (e.changedTouches.length !== 1 || !currentReader) return;
+
+  const dx = e.changedTouches[0].pageX - touchStartX;
+  const dy = e.changedTouches[0].pageY - touchStartY;
+  const canSwipe = container.scrollWidth <= container.clientWidth + 1;
+  if (canSwipe && Math.abs(dx) > 60 && Math.abs(dy) < 50 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+    if (dx < 0) nextPage(); else prevPage();
+  }
+}, { passive: true });
+
+// Zoom com Ctrl + scroll do mouse (ou pinça do trackpad)
+container.addEventListener("wheel", e => {
+  if (!e.ctrlKey) return;
+  e.preventDefault();
+  if (e.deltaY < 0) setZoom(zoomLevel + ZOOM_STEP, e.clientX, e.clientY);
+  else              setZoom(zoomLevel - ZOOM_STEP, e.clientX, e.clientY);
+}, { passive: false });
+
+// ---------------------------------------------------------------------------
+// Ações dos botões (delegação de eventos)
+// ---------------------------------------------------------------------------
+document.addEventListener("click", e => {
+  const el = e.target && e.target.closest ? e.target.closest("[data-action]") : null;
+  if (!el) return;
+  switch (el.dataset.action) {
+    case "zoom-in":       zoomIn(); break;
+    case "zoom-out":      zoomOut(); break;
+    case "zoom-reset":    resetZoom(); break;
+    case "prev":          prevPage(); break;
+    case "next":          nextPage(); break;
+    case "spread":        cycleSpread(); break;
+    case "fullscreen":    toggleFullScreen(); break;
+    case "close":         closeBook(); break;
+    case "goto-open":     openGoto(); break;
+    case "goto-cancel":   closeGoto(); break;
+    case "goto-confirm":  confirmGoto(); break;
+  }
+});
+
+pageInfoEl.addEventListener("keydown", e => {
+  if (e.key === "Enter" || e.key === " ") {
+    e.preventDefault();
+    e.stopPropagation();
+    openGoto();
+  }
+});
+
+gotoInput.addEventListener("keydown", e => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    e.stopPropagation();
+    confirmGoto();
+  } else if (e.key === "Escape") {
+    e.preventDefault();
+    e.stopPropagation();
+    closeGoto();
+  }
+});
+
+gotoOverlay.addEventListener("click", e => {
+  if (e.target === gotoOverlay) closeGoto();
+});
 
 // ---------------------------------------------------------------------------
 // Atalhos de teclado
 // ---------------------------------------------------------------------------
+function isTypingTarget(target) {
+  if (!target || !target.tagName) return false;
+  const tag = target.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
+}
+
 document.addEventListener("keydown", e => {
-    if (e.key === "g" || e.key === "G") {
-        if (!currentReader) return;
-        e.preventDefault();
-        pageInfoEl.click();
-        return;
-    }
+  // Não intercepta combos do navegador (Ctrl+F, Cmd+D etc.)
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
 
-    if (!currentReader) return;
+  if (e.key === "Escape") {
+    if (gotoOverlay.classList.contains("visible")) { closeGoto(); return; }
+    if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return; }
+    if (currentReader) { closeBook(); return; }
+    return;
+  }
 
-    switch (e.key) {
-        case "f": case "F":
-            e.preventDefault(); toggleFullScreen(); break;
+  if (isTypingTarget(e.target)) return;
+  if (gotoOverlay.classList.contains("visible")) return;
 
-        case "ArrowRight":
-            e.preventDefault(); nextPage(); break;
+  // Deixa Espaço/Enter ativarem botões focados (acessibilidade).
+  const interactive = e.target && e.target.closest
+    ? e.target.closest("button, [role='button']")
+    : null;
+  if (interactive && (e.key === " " || e.key === "Enter")) return;
 
-        case "ArrowLeft":
-            e.preventDefault(); prevPage(); break;
+  if (e.key === "?") { e.preventDefault(); showKeyboardHint(); return; }
+  if (e.key === "o" || e.key === "O") { e.preventDefault(); handleDropZoneClick(); return; }
 
-        case "ArrowDown":
-            e.preventDefault();
-            container.scrollBy({ top: 80, behavior: "smooth" }); break;
+  if (!currentReader) return;
 
-        case "ArrowUp":
-            e.preventDefault();
-            container.scrollBy({ top: -80, behavior: "smooth" }); break;
+  switch (e.key) {
+    case "f": case "F":
+      e.preventDefault(); toggleFullScreen(); break;
 
-        case "+": case "=":
-            e.preventDefault(); zoomIn(); break;
+    case "ArrowRight":
+      e.preventDefault(); nextPage(); break;
 
-        case "-":
-            e.preventDefault(); zoomOut(); break;
+    case "ArrowLeft":
+      e.preventDefault(); prevPage(); break;
 
-        case "d": case "D":
-            e.preventDefault(); cycleSpread(); break;
+    case "ArrowDown":
+      e.preventDefault();
+      container.scrollBy({ top: 80, behavior: "smooth" });
+      break;
 
-        case "Escape":
-            if (document.fullscreenElement) document.exitFullscreen();
-            break;
+    case "ArrowUp":
+      e.preventDefault();
+      container.scrollBy({ top: -80, behavior: "smooth" });
+      break;
 
-        case "?":
-            e.preventDefault(); showKeyboardHint(); break;
-    }
+    case "PageDown": case " ":
+      e.preventDefault(); nextPage(); break;
+
+    case "PageUp":
+      e.preventDefault(); prevPage(); break;
+
+    case "Home":
+      e.preventDefault();
+      currentIndex = 0; viewMode = 0; renderPage();
+      break;
+
+    case "End":
+      e.preventDefault();
+      currentIndex = currentReader.pageCount - 1; viewMode = 0; renderPage();
+      break;
+
+    case "+": case "=":
+      e.preventDefault(); zoomIn(); break;
+
+    case "-":
+      e.preventDefault(); zoomOut(); break;
+
+    case "0": case "r": case "R":
+      e.preventDefault(); resetZoom(); break;
+
+    case "d": case "D":
+      e.preventDefault(); cycleSpread(); break;
+
+    case "g": case "G":
+      e.preventDefault(); openGoto(); break;
+  }
 });
 
-// Popula a barra de histórico no carregamento inicial (some sozinha se vazia)
+// ---------------------------------------------------------------------------
+// Inicialização
+// ---------------------------------------------------------------------------
 renderHistoryBar();
+
+})();
 </script>
 
 </body>
