@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Torre de Hanói</title>
+<title>Torre de Hanói - oc</title>
 <style>
   :root {
     --sand-a: #ECE1C8;
@@ -179,6 +179,13 @@
     align-items: center;
     position: relative;
     padding-bottom: 0;
+    cursor: pointer;
+    border-radius: 12px;
+  }
+
+  .torre:focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: -3px;
   }
 
   .haste {
@@ -266,8 +273,14 @@
     transform: scale(1.04);
   }
 
+  .disco.selecionado {
+    outline: 3px solid var(--accent);
+    outline-offset: 2px;
+    box-shadow: 0 0 16px 4px rgba(173,138,78,0.65);
+  }
+
   .disco.topo { cursor: grab; touch-action: none; }
-  .disco:not(.topo) { cursor: not-allowed; }
+  .disco:not(.topo) { cursor: pointer; }
 
   .legenda-torre {
     margin-top: 12px;
@@ -310,6 +323,7 @@
     text-align: center;
     box-shadow: 0 16px 50px rgba(0,0,0,0.4);
     border: 1px solid rgba(173,138,78,0.4);
+    max-width: calc(100vw - 32px);
   }
 
   .vitoria-card h2 {
@@ -329,37 +343,56 @@
     margin-top: 16px;
   }
 
+  .vitoria-botoes {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+
+  .nivel-maximo {
+    color: var(--seal);
+    font-weight: 600;
+  }
+
   @media (max-width: 600px) {
-    .torres { height: 220px; }
-    .haste { height: 175px; }
-    .disco { height: 21px; font-size: 0.68rem; }
+    body { padding: 16px; }
+    h1 { font-size: 1.7rem; letter-spacing: 2px; }
+    .painel { padding: 12px 14px; gap: 12px; }
+    .stats { gap: 14px; flex-wrap: wrap; justify-content: center; }
+    .torres { height: 250px; }
+    .haste { height: 200px; }
+    .discos-container { min-height: 220px; }
+    .disco { height: 21px; margin-bottom: 3px; font-size: 0.68rem; }
+    .vitoria-card { padding: 24px 20px; }
   }
 </style>
 </head>
 <body>
 
   <h1>
-    <svg width="34" height="34" viewBox="0 0 100 100">
+    <svg width="34" height="34" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
       <path d="M 50 12 A 38 38 0 1 1 15 50" fill="none" stroke="#A6402F" stroke-width="7" stroke-linecap="round"/>
     </svg>
     Torre de Hanói
   </h1>
-  <div class="subtitle">Arraste os discos entre as torres. Mova toda a pilha para a torre da direita.</div>
+  <div class="subtitle">Arraste os discos entre as torres (ou use Tab + Enter). Mova toda a pilha para a torre da direita.</div>
 
   <div class="painel">
     <div class="campo">
       <label for="qtdDiscos">Discos:</label>
       <select id="qtdDiscos">
+        <option value="2" selected>2</option>
         <option value="3">3</option>
         <option value="4">4</option>
-        <option value="5" selected>5</option>
+        <option value="5">5</option>
         <option value="6">6</option>
         <option value="7">7</option>
         <option value="8">8</option>
       </select>
     </div>
-    <button id="btnNovoJogo">Novo Jogo</button>
-    <button id="btnReiniciar">Reiniciar</button>
+    <button type="button" id="btnIniciar">Iniciar</button>
+    <button type="button" id="btnTentarNovamente">Tentar novamente</button>
     <div class="stats">
       <div>Movimentos: <b id="contMovimentos">0</b></div>
       <div>Mínimo possível: <b id="minMovimentos">0</b></div>
@@ -368,17 +401,17 @@
 
   <div class="tabuleiro">
     <div class="torres" id="torres">
-      <div class="torre" data-index="0">
+      <div class="torre" data-index="0" tabindex="0" role="button" aria-label="Torre origem">
         <div class="haste"></div>
         <div class="base"></div>
         <div class="discos-container" id="discos-0"></div>
       </div>
-      <div class="torre" data-index="1">
+      <div class="torre" data-index="1" tabindex="0" role="button" aria-label="Torre auxiliar">
         <div class="haste"></div>
         <div class="base"></div>
         <div class="discos-container" id="discos-1"></div>
       </div>
-      <div class="torre" data-index="2">
+      <div class="torre" data-index="2" tabindex="0" role="button" aria-label="Torre destino">
         <div class="haste"></div>
         <div class="base"></div>
         <div class="discos-container" id="discos-2"></div>
@@ -391,14 +424,18 @@
     </div>
   </div>
 
-  <div class="mensagem" id="mensagem"></div>
+  <div class="mensagem" id="mensagem" role="status" aria-live="polite"></div>
 
-  <div class="vitoria-overlay" id="vitoriaOverlay">
+  <div class="vitoria-overlay" id="vitoriaOverlay" role="dialog" aria-modal="true" aria-labelledby="vitoriaTitulo">
     <div class="vitoria-card">
-      <h2>🎉 Parabéns!</h2>
+      <h2 id="vitoriaTitulo">🎉 Você venceu!</h2>
       <p>Você resolveu a Torre de Hanói com <b id="vitoriaMovimentos"></b> movimentos.</p>
       <p>O mínimo possível era <b id="vitoriaMinimo"></b> movimentos.</p>
-      <button id="btnFecharVitoria">Jogar Novamente</button>
+      <p class="nivel-maximo" id="vitoriaMaximo" hidden>Você concluiu o nível máximo, com 8 discos!</p>
+      <div class="vitoria-botoes">
+        <button type="button" id="btnContinuar">Continuar</button>
+        <button type="button" id="btnTentarNovamenteVitoria">Tentar novamente</button>
+      </div>
     </div>
   </div>
 
@@ -415,12 +452,19 @@
     { nome: 'Granada',      topo: '#C1465A', base: '#6E1622', texto: '#FFFFFF' }
   ];
 
+  const NOMES_TORRES = ['Origem', 'Auxiliar', 'Destino'];
+
   let torres = [[], [], []];
-  let numDiscos = 5;
+  let numDiscos = 2;
   let movimentos = 0;
   let discoArrastado = null;
   let origemArrasto = null;
   let jogoFinalizado = false;
+  let ghostEl = null;
+  let torreDestaqueAtual = null;
+  let torreSelecionada = null;
+  let timerVitoria = null;
+  let ultimoArrasto = 0;
 
   const elTorres = [
     document.getElementById('discos-0'),
@@ -435,30 +479,70 @@
   const elVitoriaOverlay = document.getElementById('vitoriaOverlay');
   const elVitoriaMovimentos = document.getElementById('vitoriaMovimentos');
   const elVitoriaMinimo = document.getElementById('vitoriaMinimo');
+  const elVitoriaMaximo = document.getElementById('vitoriaMaximo');
+  const elBtnContinuar = document.getElementById('btnContinuar');
+  const elBtnTentarNovamenteVitoria = document.getElementById('btnTentarNovamenteVitoria');
 
   function iniciarJogo() {
-    numDiscos = parseInt(elQtdDiscos.value, 10);
+    clearTimeout(timerVitoria);
+    timerVitoria = null;
+
+    limparEstadoArrasto();
+    torreSelecionada = null;
+
+    const valor = parseInt(elQtdDiscos.value, 10);
+    numDiscos = Number.isFinite(valor)
+      ? Math.min(PEDRAS.length, Math.max(1, valor))
+      : 2;
+
     torres = [[], [], []];
     for (let i = numDiscos; i >= 1; i--) {
       torres[0].push(i);
     }
+
     movimentos = 0;
     jogoFinalizado = false;
     elMensagem.textContent = '';
+    elMensagem.style.color = 'var(--accent)';
     elVitoriaOverlay.classList.remove('ativo');
     elMinMovimentos.textContent = (Math.pow(2, numDiscos) - 1).toString();
     atualizarContadores();
     renderizar();
   }
 
+  function reiniciarJogo() {
+    elQtdDiscos.value = String(numDiscos);
+    iniciarJogo();
+  }
+
   function atualizarContadores() {
     elContMovimentos.textContent = movimentos.toString();
+  }
+
+  function limparEstadoArrasto() {
+    discoArrastado = null;
+    origemArrasto = null;
+
+    if (ghostEl) {
+      ghostEl.remove();
+      ghostEl = null;
+    }
+
+    if (torreDestaqueAtual) {
+      torreDestaqueAtual.classList.remove('drag-over');
+      torreDestaqueAtual = null;
+    }
+
+    elTorreWrap.forEach((torreEl) => torreEl.classList.remove('drag-over'));
+    document.querySelectorAll('.disco.dragging, .disco.selecionado').forEach((disco) => {
+      disco.classList.remove('dragging', 'selecionado');
+    });
   }
 
   function larguraDisco(tamanho) {
     const minPct = 32;
     const maxPct = 92;
-    const passo = (maxPct - minPct) / Math.max(1, (7));
+    const passo = (maxPct - minPct) / Math.max(1, numDiscos - 1);
     return minPct + (tamanho - 1) * passo;
   }
 
@@ -467,14 +551,18 @@
       const container = elTorres[t];
       container.innerHTML = '';
       const pilha = torres[t];
+
       pilha.forEach((tamanho, idx) => {
         const disco = document.createElement('div');
         disco.className = 'disco';
         disco.dataset.tamanho = tamanho;
         disco.dataset.torre = t;
+
         const ehTopo = idx === pilha.length - 1;
         if (ehTopo) disco.classList.add('topo');
-        const pedra = PEDRAS[tamanho - 1];
+        if (ehTopo && torreSelecionada === t) disco.classList.add('selecionado');
+
+        const pedra = PEDRAS[tamanho - 1] || PEDRAS[PEDRAS.length - 1];
         disco.style.width = larguraDisco(tamanho) + '%';
         disco.style.background =
           `radial-gradient(circle at 28% 22%, rgba(255,255,255,0.65), transparent 45%), ` +
@@ -485,14 +573,30 @@
         disco.draggable = ehTopo && !jogoFinalizado;
 
         disco.addEventListener('dragstart', (e) => {
-          if (!ehTopo || jogoFinalizado) { e.preventDefault(); return; }
+          if (!ehTopo || jogoFinalizado) {
+            e.preventDefault();
+            return;
+          }
+
           discoArrastado = tamanho;
           origemArrasto = t;
+          torreSelecionada = null;
+          document.querySelectorAll('.disco.selecionado').forEach((d) => {
+            d.classList.remove('selecionado');
+          });
           disco.classList.add('dragging');
-          e.dataTransfer.effectAllowed = 'move';
+
+          if (e.dataTransfer) {
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', String(tamanho));
+            e.dataTransfer.setData('application/x-hanoi', String(tamanho));
+          }
         });
+
         disco.addEventListener('dragend', () => {
           disco.classList.remove('dragging');
+          ultimoArrasto = Date.now();
+          limparEstadoArrasto();
         });
 
         disco.addEventListener('touchstart', (e) => {
@@ -502,17 +606,37 @@
 
         container.appendChild(disco);
       });
+
+      const topo = pilha[pilha.length - 1];
+      const nomeTopo = topo
+        ? (PEDRAS[topo - 1] || PEDRAS[PEDRAS.length - 1]).nome
+        : null;
+      const qtd = pilha.length;
+      const selecionada = torreSelecionada === t;
+
+      elTorreWrap[t].setAttribute(
+        'aria-label',
+        `${NOMES_TORRES[t]}: ${qtd} ${qtd === 1 ? 'disco' : 'discos'}` +
+        (nomeTopo ? `, topo ${nomeTopo}` : ', vazia') +
+        (selecionada ? ', selecionada' : '')
+      );
+      elTorreWrap[t].setAttribute('aria-pressed', selecionada ? 'true' : 'false');
     }
   }
 
-  let ghostEl = null;
-  let torreDestaqueAtual = null;
-
   function iniciarToque(e, disco, tamanho, torreOrigem) {
+    if (ghostEl) return;
+
     e.preventDefault();
     const toque = e.touches[0];
+    if (!toque) return;
+
     discoArrastado = tamanho;
     origemArrasto = torreOrigem;
+    torreSelecionada = null;
+    document.querySelectorAll('.disco.selecionado').forEach((d) => {
+      d.classList.remove('selecionado');
+    });
     disco.classList.add('dragging');
 
     const rect = disco.getBoundingClientRect();
@@ -545,7 +669,10 @@
   function moverToque(e) {
     if (!ghostEl) return;
     e.preventDefault();
+
     const toque = e.touches[0];
+    if (!toque) return;
+
     ghostEl.style.left = (toque.clientX - ghostEl._offsetX) + 'px';
     ghostEl.style.top = (toque.clientY - ghostEl._offsetY) + 'px';
 
@@ -572,58 +699,57 @@
     document.removeEventListener('touchcancel', finalizar);
 
     const toque = (e.changedTouches && e.changedTouches[0]) || null;
+    const cancelado = e.type === 'touchcancel';
+    const origem = origemArrasto;
+    const tamanho = discoArrastado;
 
-    if (ghostEl) {
-      ghostEl.remove();
-      ghostEl = null;
-    }
-    if (torreDestaqueAtual) {
-      torreDestaqueAtual.classList.remove('drag-over');
-      torreDestaqueAtual = null;
-    }
+    limparEstadoArrasto();
+    ultimoArrasto = Date.now();
 
-    if (toque && discoArrastado !== null && origemArrasto !== null && !jogoFinalizado) {
+    if (!cancelado && toque && tamanho !== null && origem !== null && !jogoFinalizado) {
       const elAlvo = document.elementFromPoint(toque.clientX, toque.clientY);
       const torreAlvo = elAlvo ? elAlvo.closest('.torre') : null;
+
       if (torreAlvo) {
         const indexDestino = parseInt(torreAlvo.dataset.index, 10);
-        tentarMover(origemArrasto, indexDestino);
+        tentarMover(origem, indexDestino);
       }
     }
 
-    discoArrastado = null;
-    origemArrasto = null;
     renderizar();
   }
 
-  elTorreWrap.forEach((torreEl) => {
-    const indexDestino = parseInt(torreEl.dataset.index, 10);
+  function selecionarTorre(index) {
+    if (jogoFinalizado) return;
 
-    torreEl.addEventListener('dragover', (e) => {
-      e.preventDefault();
-      e.dataTransfer.dropEffect = 'move';
-      torreEl.classList.add('drag-over');
-    });
+    if (torreSelecionada === null) {
+      if (torres[index].length === 0) return;
+      torreSelecionada = index;
+      mostrarMensagem('Disco selecionado. Escolha a torre de destino.');
+      renderizar();
+      return;
+    }
 
-    torreEl.addEventListener('dragleave', () => {
-      torreEl.classList.remove('drag-over');
-    });
+    if (torreSelecionada === index) {
+      torreSelecionada = null;
+      mostrarMensagem('');
+      renderizar();
+      return;
+    }
 
-    torreEl.addEventListener('drop', (e) => {
-      e.preventDefault();
-      torreEl.classList.remove('drag-over');
-      if (discoArrastado === null || origemArrasto === null || jogoFinalizado) return;
-      tentarMover(origemArrasto, indexDestino);
-      discoArrastado = null;
-      origemArrasto = null;
-    });
-  });
+    const origem = torreSelecionada;
+    torreSelecionada = null;
+    tentarMover(origem, index);
+    renderizar();
+  }
 
   function tentarMover(origem, destino) {
+    if (jogoFinalizado) return;
     if (origem === destino) return;
+
     const pilhaOrigem = torres[origem];
     const pilhaDestino = torres[destino];
-    if (pilhaOrigem.length === 0) return;
+    if (!pilhaOrigem || !pilhaDestino || pilhaOrigem.length === 0) return;
 
     const disco = pilhaOrigem[pilhaOrigem.length - 1];
     const topoDestino = pilhaDestino[pilhaDestino.length - 1];
@@ -636,6 +762,7 @@
     pilhaOrigem.pop();
     pilhaDestino.push(disco);
     movimentos++;
+    torreSelecionada = null;
     atualizarContadores();
     renderizar();
     mostrarMensagem('');
@@ -646,26 +773,139 @@
   }
 
   function mostrarMensagem(texto, erro) {
+    clearTimeout(mostrarMensagem._t);
     elMensagem.textContent = texto;
     elMensagem.style.color = erro ? '#ff6b6b' : 'var(--accent)';
+
     if (texto) {
-      clearTimeout(mostrarMensagem._t);
-      mostrarMensagem._t = setTimeout(() => { elMensagem.textContent = ''; }, 2200);
+      mostrarMensagem._t = setTimeout(() => {
+        elMensagem.textContent = '';
+        elMensagem.style.color = 'var(--accent)';
+      }, 2200);
     }
   }
 
   function finalizarJogo() {
     jogoFinalizado = true;
+    torreSelecionada = null;
     renderizar();
+
     elVitoriaMovimentos.textContent = movimentos.toString();
     elVitoriaMinimo.textContent = (Math.pow(2, numDiscos) - 1).toString();
-    setTimeout(() => elVitoriaOverlay.classList.add('ativo'), 400);
+
+    const nivelMaximo = numDiscos >= PEDRAS.length;
+    elVitoriaMaximo.hidden = !nivelMaximo;
+    elBtnContinuar.hidden = nivelMaximo;
+
+    clearTimeout(timerVitoria);
+    timerVitoria = setTimeout(() => {
+      elVitoriaOverlay.classList.add('ativo');
+      (nivelMaximo ? elBtnTentarNovamenteVitoria : elBtnContinuar).focus();
+    }, 400);
   }
 
-  document.getElementById('btnNovoJogo').addEventListener('click', iniciarJogo);
-  document.getElementById('btnReiniciar').addEventListener('click', iniciarJogo);
-  document.getElementById('btnFecharVitoria').addEventListener('click', iniciarJogo);
+  function iniciarDoComeco() {
+    elQtdDiscos.value = '2';
+    iniciarJogo();
+    elTorreWrap[0].focus();
+  }
+
+  function continuarJogo() {
+    if (numDiscos >= PEDRAS.length) return;
+    numDiscos++;
+    elQtdDiscos.value = String(numDiscos);
+    iniciarJogo();
+    elTorreWrap[0].focus();
+  }
+
+  function tentarNovamente() {
+    reiniciarJogo();
+    elTorreWrap[0].focus();
+  }
+
+  elTorreWrap.forEach((torreEl) => {
+    const indexDestino = parseInt(torreEl.dataset.index, 10);
+
+    torreEl.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+      torreEl.classList.add('drag-over');
+    });
+
+    torreEl.addEventListener('dragleave', (e) => {
+      if (!torreEl.contains(e.relatedTarget)) {
+        torreEl.classList.remove('drag-over');
+      }
+    });
+
+    torreEl.addEventListener('drop', (e) => {
+      e.preventDefault();
+      torreEl.classList.remove('drag-over');
+
+      const tipos = e.dataTransfer ? Array.from(e.dataTransfer.types) : [];
+      if (!tipos.includes('application/x-hanoi')) {
+        limparEstadoArrasto();
+        return;
+      }
+
+      if (discoArrastado === null || origemArrasto === null || jogoFinalizado) {
+        limparEstadoArrasto();
+        return;
+      }
+
+      const origem = origemArrasto;
+      tentarMover(origem, indexDestino);
+      ultimoArrasto = Date.now();
+      limparEstadoArrasto();
+    });
+
+    torreEl.addEventListener('click', () => {
+      if (Date.now() - ultimoArrasto < 250) return;
+      selecionarTorre(indexDestino);
+    });
+
+    torreEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        if (Date.now() - ultimoArrasto < 250) return;
+        selecionarTorre(indexDestino);
+        return;
+      }
+
+      if (e.key === 'Escape' && torreSelecionada !== null) {
+        torreSelecionada = null;
+        mostrarMensagem('');
+        renderizar();
+      }
+    });
+  });
+
+  elVitoriaOverlay.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      tentarNovamente();
+      return;
+    }
+
+    if (e.key !== 'Tab') return;
+
+    const botoes = [elBtnContinuar, elBtnTentarNovamenteVitoria]
+      .filter((botao) => !botao.hidden);
+
+    if (botoes.length === 0) return;
+
+    e.preventDefault();
+    const atual = botoes.indexOf(document.activeElement);
+    const passo = e.shiftKey ? -1 : 1;
+    const proximo = (atual + passo + botoes.length) % botoes.length;
+    botoes[proximo].focus();
+  });
+
+  document.getElementById('btnIniciar').addEventListener('click', iniciarDoComeco);
+  document.getElementById('btnTentarNovamente').addEventListener('click', tentarNovamente);
   elQtdDiscos.addEventListener('change', iniciarJogo);
+  elBtnContinuar.addEventListener('click', continuarJogo);
+  elBtnTentarNovamenteVitoria.addEventListener('click', tentarNovamente);
 
   iniciarJogo();
 })();
