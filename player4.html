@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>MVP v7.2a</title>
+<title>MVP v7.2oc</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2309090b'/%3E%3Cpolygon points='12,8 24,16 12,24' fill='%23c8ccd4'/%3E%3C/svg%3E" type="image/svg+xml">
 <style>
 :root {
@@ -160,6 +160,7 @@ video.theme-yellow::cue {
 .history-card {
   flex: 0 0 110px;
   min-width: 0;
+  position: relative;
 }
 .history-poster-wrap {
   position: relative;
@@ -372,6 +373,11 @@ video.theme-yellow::cue {
       </button>
       <input type="file" id="subtitleInput" accept=".srt,.vtt,text/vtt">
 
+      <button type="button" id="folderBtn" title="Pasta das legendas (automático)" aria-label="Pasta das legendas">
+        <svg viewBox="0 0 24 24" stroke-width="2"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" stroke-linejoin="round"/></svg>
+      </button>
+      <input type="file" id="folderInput" webkitdirectory multiple>
+
       <button type="button" id="styleBtn" title="Estilo de legenda (L)" aria-label="Estilo de legenda" disabled>
         <svg viewBox="0 0 24 24" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h8" stroke-linecap="round"/></svg>
       </button>
@@ -423,10 +429,11 @@ video.theme-yellow::cue {
       <svg viewBox="0 0 24 24" stroke-width="2" width="16" height="16"><path d="M6 18L18 6M6 6l12 12" stroke-linecap="round"/></svg>
     </button>
     <h2 id="helpTitle">Atalhos</h2>
-    <p class="desc">Os vídeos não saem do seu aparelho. Capas, se ligadas, consultam o TMDB pelo título do arquivo.</p>
+    <p class="desc">Os vídeos não saem do seu aparelho. Capas, se ligadas, consultam o TMDB pelo título do arquivo. Legendas irmãs (.srt/.vtt com o mesmo nome) são carregadas sozinhas após autorizar a pasta do vídeo uma vez.</p>
     <ul>
       <li><span>Abrir vídeo</span><kbd>O</kbd></li>
       <li><span>Carregar legenda</span><kbd>S</kbd></li>
+      <li><span>Pasta das legendas (auto)</span><kbd>Botão pasta</kbd></li>
       <li><span>Play / Pause</span><kbd>Espaço</kbd></li>
       <li><span>−10s / +10s</span><kbd>← →</kbd></li>
       <li><span>Volume</span><kbd>↑ ↓</kbd></li>
@@ -460,6 +467,8 @@ video.theme-yellow::cue {
   const video = document.getElementById("videoPlayer");
   const videoInput = document.getElementById("videoInput");
   const subtitleInput = document.getElementById("subtitleInput");
+  const folderBtn = document.getElementById("folderBtn");
+  const folderInput = document.getElementById("folderInput");
   const loadVideoBtn = document.getElementById("loadVideoBtn");
   const subtitleBtn = document.getElementById("subtitleBtn");
   const styleBtn = document.getElementById("styleBtn");
@@ -482,6 +491,7 @@ video.theme-yellow::cue {
 
   /* ===== STATE ===== */
   let currentKey = null;
+  let currentFile = null;
   let videoBlobUrl = null;
   let subBlobUrl = null;
   let styleIndex = 0;
@@ -489,6 +499,7 @@ video.theme-yellow::cue {
   let audioCinemaLevel = 0;
   let offsetMs = 0;
   let appliedOffsetMs = 0;
+  let subtitleReady = false;
   let rate = 1;
   let lastSavedSecond = -1;
   let historyOpen = true;
@@ -498,7 +509,14 @@ video.theme-yellow::cue {
   let originalVtt = null;
   let feedbackTimer = null;
   let statusTimer = null;
+  let metadataHandler = null;
   let entryCache = new Map(); // key -> entry (for incremental progress updates)
+
+  // legenda irmã
+  let directoryHandle = null;
+  let directoryFilesCache = null;
+  let directoryFilesFallback = [];
+  let folderAutoPrompted = false;
 
   const STYLE_LABELS = ["Branco 01", "Branco 02", "Amarelo"];
   const STYLE_CLASSES = ["theme-white-1", "theme-white-2", "theme-yellow"];
@@ -522,6 +540,7 @@ video.theme-yellow::cue {
   let presenceFilter = null;
   let lowCutFilter = null;
   let boundVideo = null;
+  let audioCinemaAvailable = true;
 
   // Nível 0 = Off (não usado diretamente aqui, tratado em setAudioCinema)
   const AUDIO_LEVELS = [
@@ -551,9 +570,13 @@ video.theme-yellow::cue {
   ];
 
   function initAudio() {
+    if (!audioCinemaAvailable) return;
     if (boundVideo === video && audioCtx) return;
     const Ctor = window.AudioContext || window.webkitAudioContext;
-    if (!Ctor) return;
+    if (!Ctor) {
+      audioCinemaAvailable = false;
+      return;
+    }
     try {
       if (!audioCtx) audioCtx = new Ctor();
       sourceNode = audioCtx.createMediaElementSource(video);
@@ -598,10 +621,13 @@ video.theme-yellow::cue {
       boundVideo = video;
     } catch (e) {
       console.warn("Áudio cinema indisponível:", e);
+      audioCinemaAvailable = false;
+      audioCinemaLevel = 0;
     }
   }
 
   function setAudioCinema(level) {
+    if (!audioCinemaAvailable) return;
     if (!audioCtx || !dryGain || !wetGain || !compressorNode || !dialogueFilter || !presenceFilter || !lowCutFilter) return;
     if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
     const now = audioCtx.currentTime;
@@ -748,7 +774,8 @@ video.theme-yellow::cue {
   }
   function shiftCues(deltaSec) {
     const track = video.textTracks[0];
-    if (!track || !track.cues || deltaSec === 0) return;
+    if (!subtitleReady || !track || !track.cues) return false;
+    if (deltaSec === 0) return true;
     for (let i = 0; i < track.cues.length; i++) {
       const c = track.cues[i];
       const nextStart = Math.max(0, c.startTime + deltaSec);
@@ -756,14 +783,32 @@ video.theme-yellow::cue {
       c.startTime = nextStart;
       c.endTime = nextStart + dur;
     }
+    return true;
   }
 
   /* ===== INDEXEDDB ===== */
   let dbPromise = null;
+  let dbUnavailable = false;
+  const KEY_FIELDS = { history: "key", posters: "titleYear", subtitles: "key", settings: "key" };
+  const memoryStores = {
+    history: new Map(),
+    posters: new Map(),
+    subtitles: new Map(),
+    settings: new Map()
+  };
+
   function openDB() {
+    if (dbUnavailable) return Promise.reject(new Error("IndexedDB indisponível"));
     if (dbPromise) return dbPromise;
     dbPromise = new Promise((resolve, reject) => {
-      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      let req;
+      try {
+        req = indexedDB.open(DB_NAME, DB_VERSION);
+      } catch (err) {
+        dbUnavailable = true;
+        reject(err);
+        return;
+      }
       req.onupgradeneeded = () => {
         const db = req.result;
         if (!db.objectStoreNames.contains("history")) db.createObjectStore("history", { keyPath: "key" });
@@ -772,37 +817,67 @@ video.theme-yellow::cue {
         if (!db.objectStoreNames.contains("settings")) db.createObjectStore("settings", { keyPath: "key" });
       };
       req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
+      req.onerror = () => {
+        dbUnavailable = true;
+        reject(req.error);
+      };
     });
     return dbPromise;
   }
   function idbReq(req) {
     return new Promise((res, rej) => { req.onsuccess = () => res(req.result); req.onerror = () => rej(req.error); });
   }
+  function memoryPut(store, value) {
+    memoryStores[store].set(value[KEY_FIELDS[store]], value);
+  }
   async function idbGet(store, key) {
-    const db = await openDB();
-    return (await idbReq(db.transaction(store, "readonly").objectStore(store).get(key))) || null;
+    if (!dbUnavailable) {
+      try {
+        const db = await openDB();
+        return (await idbReq(db.transaction(store, "readonly").objectStore(store).get(key))) || null;
+      } catch {}
+    }
+    return memoryStores[store].get(key) || null;
   }
   async function idbGetAll(store) {
-    const db = await openDB();
-    return (await idbReq(db.transaction(store, "readonly").objectStore(store).getAll())) || [];
+    if (!dbUnavailable) {
+      try {
+        const db = await openDB();
+        return (await idbReq(db.transaction(store, "readonly").objectStore(store).getAll())) || [];
+      } catch {}
+    }
+    return Array.from(memoryStores[store].values());
   }
   async function idbPut(store, value) {
-    const db = await openDB();
-    const tx = db.transaction(store, "readwrite");
-    tx.objectStore(store).put(value);
-    return new Promise((res, rej) => { tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); });
+    if (!dbUnavailable) {
+      try {
+        const db = await openDB();
+        const tx = db.transaction(store, "readwrite");
+        tx.objectStore(store).put(value);
+        await new Promise((res, rej) => { tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); });
+        memoryPut(store, value);
+        return;
+      } catch {}
+    }
+    memoryPut(store, value);
   }
   async function idbDelete(store, key) {
-    const db = await openDB();
-    const tx = db.transaction(store, "readwrite");
-    tx.objectStore(store).delete(key);
-    return new Promise((res, rej) => { tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); });
+    if (!dbUnavailable) {
+      try {
+        const db = await openDB();
+        const tx = db.transaction(store, "readwrite");
+        tx.objectStore(store).delete(key);
+        await new Promise((res, rej) => { tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); });
+        memoryStores[store].delete(key);
+        return;
+      } catch {}
+    }
+    memoryStores[store].delete(key);
   }
 
   async function getSettings() {
     const s = await idbGet("settings", "app");
-    return s || { key: "app", fetchPosters: true };
+    return s || { key: "app", fetchPosters: true, dirHandle: null, folderAutoPrompted: false };
   }
   async function saveSettings(partial) {
     const cur = await getSettings();
@@ -827,6 +902,131 @@ video.theme-yellow::cue {
       await idbDelete("subtitles", e.key);
       entryCache.delete(e.key);
     }
+  }
+
+  /* ===== LEGENDA IRMÃ (.srt/.vtt com o mesmo nome do vídeo) ===== */
+  const SUB_EXT = /\.(srt|vtt)$/i;
+  const SUB_DIR = /(subs?|subtitles?|legendas?)/i;
+
+  async function dirAllowed(handle) {
+    if (!handle || typeof handle.queryPermission !== "function") return false;
+    try {
+      return (await handle.queryPermission({ mode: "read" })) === "granted";
+    } catch { return false; }
+  }
+
+  async function scanDir(dir, depth = 0) {
+    const out = [];
+    if (depth > 2 || typeof dir.entries !== "function") return out;
+    try {
+      for await (const [name, entry] of dir.entries()) {
+        if (entry.kind === "file") out.push({ name, handle: entry });
+        else if (entry.kind === "directory" && depth < 2 && SUB_DIR.test(name)) {
+          out.push(...await scanDir(entry, depth + 1));
+        }
+      }
+    } catch {}
+    return out;
+  }
+
+  function directoryFiles() {
+    if (!directoryHandle) return Promise.resolve([]);
+    if (!directoryFilesCache) {
+      directoryFilesCache = scanDir(directoryHandle).then(list => {
+        if (!list.length) directoryFilesCache = null;
+        return list;
+      }).catch(() => { directoryFilesCache = null; return []; });
+    }
+    return directoryFilesCache;
+  }
+
+  async function maybeGrantDirectory() {
+    if (!window.showDirectoryPicker || directoryHandle || folderAutoPrompted) return;
+    try {
+      const dh = await window.showDirectoryPicker({ id: FOLDER_ID, mode: "read" });
+      directoryHandle = dh;
+      directoryFilesCache = null;
+      await saveSettings({ dirHandle: dh, folderAutoPrompted: true });
+    } catch (err) {
+      if (err?.name !== "AbortError") return; // sem gesto válido: tenta de novo na próxima
+      folderAutoPrompted = true;
+      try { await saveSettings({ folderAutoPrompted: true }); } catch {}
+    }
+  }
+
+  async function openFolderPicker() {
+    if (window.showDirectoryPicker) {
+      try {
+        const dh = await window.showDirectoryPicker({
+          id: FOLDER_ID,
+          ...(directoryHandle ? { startIn: directoryHandle } : {})
+        });
+        directoryHandle = dh;
+        directoryFilesCache = null;
+        directoryFilesFallback = [];
+        await saveSettings({ dirHandle: dh, folderAutoPrompted: true });
+      } catch { return; }
+    } else {
+      folderInput.click();
+      return;
+    }
+    await applyAutoSubtitle();
+  }
+
+  function langRank(name) {
+    const b = name.toLowerCase().replace(SUB_EXT, "");
+    if (/\.(pt|pt-?br|por)$/.test(b)) return 0;
+    if (/\.eng$/.test(b)) return 1;
+    return 2;
+  }
+
+  async function findSiblingSubtitle(file) {
+    if (!file) return null;
+    const base = file.name.replace(/\.[^/.]+$/, "").trim().toLowerCase();
+    if (!base) return null;
+
+    let pool;
+    if (directoryHandle && await dirAllowed(directoryHandle)) {
+      pool = (await directoryFiles()).map(f => ({ name: f.name, getFile: () => f.handle.getFile() }));
+    } else if (directoryFilesFallback.length) {
+      pool = directoryFilesFallback.map(f => ({ name: f.name, getFile: () => Promise.resolve(f) }));
+    } else {
+      return null;
+    }
+
+    const candidates = pool.filter(item => {
+      const n = item.name.toLowerCase();
+      if (!SUB_EXT.test(n)) return false;
+      const b = n.replace(SUB_EXT, "");
+      return b === base || b.startsWith(base + ".") || b.startsWith(base + " ");
+    });
+    if (!candidates.length) return null;
+
+    candidates.sort((a, b) => {
+      const byLang = langRank(a.name) - langRank(b.name);
+      if (byLang !== 0) return byLang;
+      const an = a.name.toLowerCase().replace(SUB_EXT, "");
+      const bn = b.name.toLowerCase().replace(SUB_EXT, "");
+      return (an === base) === (bn === base) ? 0 : (an === base ? -1 : 1);
+    });
+
+    for (const item of candidates) {
+      try {
+        const f = await item.getFile();
+        if (f && f.size > 10) return f;
+      } catch {}
+    }
+    return null;
+  }
+
+  async function applyAutoSubtitle() {
+    if (!currentKey || !currentFile || subtitleReady) return;
+    const keyAtStart = currentKey;
+    const file = await findSiblingSubtitle(currentFile);
+    if (!file || currentKey !== keyAtStart) return;
+    await loadSubtitleFile(file);
+    const name = file.name.length > 36 ? file.name.slice(0, 33) + "..." : file.name;
+    showFeedback("Legenda automática: " + name);
   }
 
   /* ===== TMDB ===== */
@@ -943,7 +1143,6 @@ video.theme-yellow::cue {
       entryCache.delete(entry.key);
       await renderHistory();
     });
-    wrap.appendChild(removeBtn);
 
     const name = document.createElement("div");
     name.className = "history-name";
@@ -960,6 +1159,7 @@ video.theme-yellow::cue {
     track.appendChild(fill);
 
     card.appendChild(openBtn);
+    card.appendChild(removeBtn);
     card.appendChild(name);
     card.appendChild(track);
     return card;
@@ -1000,6 +1200,7 @@ video.theme-yellow::cue {
     Array.from(video.getElementsByTagName("track")).forEach(t => t.remove());
     if (subBlobUrl) { URL.revokeObjectURL(subBlobUrl); subBlobUrl = null; }
     appliedOffsetMs = 0;
+    subtitleReady = false;
     originalVtt = null;
     styleBtn.disabled = true;
     styleBtn.classList.remove("active");
@@ -1018,8 +1219,10 @@ video.theme-yellow::cue {
     track.src = url;
     track.default = true;
     track.addEventListener("load", () => {
+      if (track.parentNode !== video) return;
       if (video.textTracks[0]) video.textTracks[0].mode = "showing";
       appliedOffsetMs = startOffset;
+      subtitleReady = true;
     });
     video.appendChild(track);
     if (video.textTracks[0]) video.textTracks[0].mode = "showing";
@@ -1037,6 +1240,7 @@ video.theme-yellow::cue {
     }
     const keyAtLoad = currentKey;
     const buf = await file.arrayBuffer();
+    if (currentKey !== keyAtLoad) return;
     const raw = decodeSubtitle(buf);
     const vtt = srtOrVttToVtt(raw, 0);
     attachSubtitle(vtt, offsetMs);
@@ -1057,21 +1261,27 @@ video.theme-yellow::cue {
   }
   function applyAudio() {
     setAudioCinema(audioCinemaLevel);
+    const available = audioCinemaAvailable && !!audioCtx && !!dryGain && !!wetGain
+      && !!compressorNode && !!dialogueFilter && !!presenceFilter && !!lowCutFilter;
     const cfg = AUDIO_LEVELS[audioCinemaLevel];
-    audioBtn.classList.toggle("active", audioCinemaLevel > 0);
-    if (audioCinemaLevel > 0) {
+    audioBtn.disabled = !available;
+    audioBtn.classList.toggle("active", available && audioCinemaLevel > 0);
+    if (available && audioCinemaLevel > 0) {
       audioBtn.dataset.level = String(audioCinemaLevel);
     } else {
       delete audioBtn.dataset.level;
     }
-    audioBtn.title = cfg ? `Áudio Cinema: ${cfg.label} (A)` : "Áudio Cinema: Off (A)";
+    audioBtn.title = !available
+      ? "Áudio Cinema indisponível neste navegador"
+      : (cfg ? `Áudio Cinema: ${cfg.label} (A)` : "Áudio Cinema: Off (A)");
   }
   function applyRate() {
     video.playbackRate = rate;
   }
 
   async function persistProgress() {
-    if (!currentKey || isNaN(video.duration)) return;
+    const key = currentKey;
+    if (!key || isNaN(video.duration)) return;
     const partial = {
       time: video.currentTime,
       duration: video.duration,
@@ -1081,12 +1291,13 @@ video.theme-yellow::cue {
       subtitleOffsetMs: offsetMs,
       playbackRate: rate
     };
-    const existing = entryCache.get(currentKey) || (await idbGet("history", currentKey));
+    let existing = entryCache.get(key);
+    if (!existing) existing = await idbGet("history", key);
     if (!existing) return;
     const next = { ...existing, ...partial };
-    entryCache.set(currentKey, next);
+    entryCache.set(key, next);
     await idbPut("history", next);
-    updateProgressBarOnly(currentKey, partial.time, partial.duration);
+    updateProgressBarOnly(key, partial.time, partial.duration);
   }
 
   function clearStatus() {
@@ -1098,6 +1309,11 @@ video.theme-yellow::cue {
 
   async function loadVideo(file, handle = null) {
     video.pause();
+    currentFile = file;
+    if (metadataHandler) {
+      video.removeEventListener("loadedmetadata", metadataHandler);
+      metadataHandler = null;
+    }
     removeTracks();
     clearStatus();
     if (videoBlobUrl) { URL.revokeObjectURL(videoBlobUrl); videoBlobUrl = null; }
@@ -1106,7 +1322,7 @@ video.theme-yellow::cue {
     let existing = await findByFile(file);
     if (!existing && pendingHistoryKey) {
       const pending = await idbGet("history", pendingHistoryKey);
-      if (pending && pending.fileName === file.name) existing = pending;
+      if (pending && pending.fileName === file.name && pending.fileSize === file.size) existing = pending;
     }
     pendingHistoryKey = null;
 
@@ -1162,12 +1378,9 @@ video.theme-yellow::cue {
       playbackRate: rate,
       completed: existing?.completed ?? false
     };
-    await idbPut("history", entry);
-    entryCache.set(key, entry);
-    await pruneHistory();
-    await renderHistory();
 
-    video.addEventListener("loadedmetadata", () => {
+    metadataHandler = () => {
+      if (currentKey !== key) return;
       const completed = entry.completed ||
         (entry.duration && entry.duration > 0 && entry.time / entry.duration >= CONTINUE_THRESHOLD);
       if (!completed && entry.time > 0 && entry.time < video.duration - 2) {
@@ -1175,11 +1388,19 @@ video.theme-yellow::cue {
       }
       video.playbackRate = rate;
       void persistProgress();
-    }, { once: true });
+    };
+    video.addEventListener("loadedmetadata", metadataHandler, { once: true });
+
+    await idbPut("history", entry);
+    entryCache.set(key, entry);
+    await pruneHistory();
+    await renderHistory();
 
     const savedSub = await idbGet("subtitles", key);
     if (savedSub && currentKey === key) {
       attachSubtitle(savedSub.vtt, offsetMs);
+    } else if (currentKey === key) {
+      await applyAutoSubtitle();
     }
 
     if (fetchPosters && (!entry.posterChecked || entry.posterNetworkError)) {
@@ -1207,6 +1428,7 @@ video.theme-yellow::cue {
     video.load();
     video.classList.remove("is-visible", "ready", "cinema-on", ...STYLE_CLASSES);
     currentKey = null;
+    currentFile = null;
     cinemaMode = false;
     audioCinemaLevel = 0;
     styleIndex = 0;
@@ -1225,33 +1447,49 @@ video.theme-yellow::cue {
   }
 
   async function attemptReopen(entry) {
+    await maybeGrantDirectory();
+    let file = null;
     if (entry.handle) {
       try {
-        let perm = await entry.handle.queryPermission?.({ mode: "read" });
-        if (perm !== "granted") perm = await entry.handle.requestPermission?.({ mode: "read" });
-        if (perm === "granted") {
-          const file = await entry.handle.getFile();
-          await loadVideo(file, entry.handle);
-          return;
+        try {
+          file = await entry.handle.getFile();
+        } catch (err) {
+          if (err?.name === "NotAllowedError" || err?.name === "SecurityError") {
+            const perm = await entry.handle.requestPermission?.({ mode: "read" });
+            if (perm === "granted") file = await entry.handle.getFile();
+          }
         }
       } catch {}
     }
+    if (file) {
+      await loadVideo(file, entry.handle);
+      return;
+    }
     pendingHistoryKey = entry.key;
     updateStatus(`Selecione o arquivo "${entry.fileName}" novamente para continuar.`, false, true);
-    openVideoPicker();
+    if (!entry.handle) openVideoPicker();
+    else videoInput.click();
   }
 
   /* ===== FILE PICKERS ===== */
   async function openVideoPicker() {
     if (window.showOpenFilePicker) {
+      let handle;
       try {
-        const [handle] = await window.showOpenFilePicker({
+        [handle] = await window.showOpenFilePicker({
           id: FOLDER_ID,
+          ...(directoryHandle ? { startIn: directoryHandle } : {}),
           types: [{ description: "Vídeos", accept: { "video/*": [".mp4", ".mkv", ".avi", ".webm", ".mov", ".m4v", ".ogv"] } }]
         });
+      } catch (err) {
+        if (err?.name !== "AbortError") videoInput.click();
+        return;
+      }
+      await maybeGrantDirectory();
+      try {
         const file = await handle.getFile();
         await loadVideo(file, handle);
-      } catch { /* cancelou */ }
+      } catch {}
       return;
     }
     videoInput.click();
@@ -1286,6 +1524,12 @@ video.theme-yellow::cue {
   subtitleInput.addEventListener("change", e => {
     if (e.target.files[0]) void loadSubtitleFile(e.target.files[0]);
     e.target.value = "";
+  });
+  folderBtn.addEventListener("click", () => { void openFolderPicker(); });
+  folderInput.addEventListener("change", e => {
+    directoryFilesFallback = Array.from(e.target.files || []);
+    e.target.value = "";
+    void applyAutoSubtitle();
   });
 
   styleBtn.addEventListener("click", () => {
@@ -1385,7 +1629,11 @@ video.theme-yellow::cue {
   document.addEventListener("fullscreenchange", () => {
     showFeedback(document.fullscreenElement ? "Tela cheia" : "Janela");
   });
-  window.addEventListener("beforeunload", () => { void persistProgress(); });
+  video.addEventListener("seeked", () => { void persistProgress(); });
+  window.addEventListener("pagehide", () => { void persistProgress(); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") void persistProgress();
+  });
 
   /* keyboard (capture — evita briga com controles nativos) */
   window.addEventListener("keydown", (event) => {
@@ -1462,7 +1710,10 @@ video.theme-yellow::cue {
       "[": () => {
         if (styleBtn.disabled) return;
         const next = offsetMs - 100;
-        shiftCues((next - appliedOffsetMs) / 1000);
+        if (!shiftCues((next - appliedOffsetMs) / 1000)) {
+          showFeedback("Legenda carregando");
+          return;
+        }
         appliedOffsetMs = next;
         offsetMs = next;
         void persistProgress();
@@ -1471,7 +1722,10 @@ video.theme-yellow::cue {
       "]": () => {
         if (styleBtn.disabled) return;
         const next = offsetMs + 100;
-        shiftCues((next - appliedOffsetMs) / 1000);
+        if (!shiftCues((next - appliedOffsetMs) / 1000)) {
+          showFeedback("Legenda carregando");
+          return;
+        }
         appliedOffsetMs = next;
         offsetMs = next;
         void persistProgress();
@@ -1504,12 +1758,29 @@ video.theme-yellow::cue {
 
   /* boot */
   (async () => {
-    const settings = await getSettings();
+    let settings;
+    try {
+      settings = await getSettings();
+    } catch {
+      settings = { key: "app", fetchPosters: true };
+    }
     fetchPosters = settings.fetchPosters !== false;
+    directoryHandle = settings.dirHandle || null;
+    folderAutoPrompted = settings.folderAutoPrompted === true;
+    directoryFilesCache = null;
     postersSwitch.classList.toggle("on", fetchPosters);
     postersSwitch.setAttribute("aria-checked", String(fetchPosters));
-    await renderHistory();
+    try {
+      await renderHistory();
+    } catch {
+      historyHasEntries = false;
+      historyBtn.disabled = true;
+      historySection.hidden = true;
+    }
     setHistoryVisible(true);
+    if (dbUnavailable) {
+      updateStatus("Histórico temporário: armazenamento local indisponível neste navegador.", false, true);
+    }
   })();
 })();
 </script>
