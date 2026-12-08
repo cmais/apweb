@@ -111,13 +111,38 @@
     outline-offset: 2px;
   }
 
-  /* Botão de tela cheia com ícone SVG */
+  button:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    filter: none;
+  }
+
+  button:disabled:hover { filter: none; }
+  button:disabled:active { transform: none; }
+
+  /* Botões com ícone SVG */
+  #soundBtn,
   #fullscreenBtn {
     display: flex;
     align-items: center;
     gap: 6px;
     padding: 7px 14px;
   }
+
+  #soundBtn svg {
+    width: 16px;
+    height: 16px;
+    fill: currentColor;
+    flex-shrink: 0;
+    color: var(--parchment);
+    transition: color 0.15s;
+  }
+
+  #soundBtn:hover svg { color: var(--amber-glow); }
+
+  #soundBtn .sound-slash { display: none; }
+  #soundBtn[aria-pressed="false"] .sound-wave { display: none; }
+  #soundBtn[aria-pressed="false"] .sound-slash { display: block; }
 
   #fullscreenBtn svg {
     width: 15px;
@@ -162,7 +187,8 @@
     grid-template-columns: repeat(7, var(--cell));
     grid-template-rows: repeat(7, var(--cell));
     gap: 6px;
-    --cell: 56px;
+    /* 128px = 32px do .stage + 44px do .board-wrap + 36px dos 6 gaps + 16px de folga (scrollbar) */
+    --cell: min(56px, calc((100vw - 128px) / 7));
   }
 
   @media (max-width: 480px) {
@@ -187,12 +213,25 @@
     .subtitle { font-size: 0.68rem; }
   }
 
-  /* Em tela cheia, centraliza tudo verticalmente */
+  /* Em tela cheia, centraliza sem cortar o topo quando o conteúdo é maior que a tela */
+  :fullscreen,
+  :-webkit-full-screen,
+  :-moz-full-screen {
+    overflow: auto;
+  }
+
   :fullscreen body,
   :-webkit-full-screen body,
   :-moz-full-screen body {
-    align-items: center;
+    align-items: flex-start;
     min-height: 100vh;
+    min-height: 100dvh;
+  }
+
+  :fullscreen .stage,
+  :-webkit-full-screen .stage,
+  :-moz-full-screen .stage {
+    margin: auto;
   }
 
   .cell {
@@ -320,6 +359,13 @@
     color: var(--parchment);
     margin: 0 0 18px;
   }
+
+  .overlay-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: center;
+  }
 </style>
 </head>
 <body>
@@ -334,6 +380,14 @@
     <div class="count">Peças: <strong id="pegCount">32</strong></div>
     <button id="restartBtn">Reiniciar</button>
     <button id="undoBtn">Desfazer</button>
+    <button id="soundBtn" type="button" aria-pressed="true" aria-label="Desativar som" title="Desativar som">
+      <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <path d="M4 9h4l5-4v14l-5-4H4z"/>
+        <path class="sound-wave" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        <path class="sound-slash" d="M4 4l16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+      </svg>
+      <span id="soundLabel">Som</span>
+    </button>
     <button id="fullscreenBtn" title="Tela cheia (F)">
       <!-- Ícone expandir -->
       <svg class="icon-expand" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
@@ -343,7 +397,7 @@
       <svg class="icon-compress" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
         <path d="M9 3H7v4H3v2h6V3zm6 0v6h6V7h-4V3h-2zM3 13v2h4v4h2v-6H3zm14 6v-4h4v-2h-6v6h2z"/>
       </svg>
-      Tela cheia
+      <span id="fullscreenLabel">Tela cheia</span>
     </button>
   </div>
 
@@ -364,7 +418,11 @@
   <div class="overlay-card">
     <h2 id="overlayTitle">Fim de jogo</h2>
     <p id="overlayText"></p>
-    <button id="overlayBtn">Jogar novamente</button>
+    <div class="overlay-actions">
+      <button id="overlayUndoBtn">Desfazer</button>
+      <button id="overlayCloseBtn">Fechar</button>
+      <button id="overlayBtn">Jogar novamente</button>
+    </div>
   </div>
 </div>
 
@@ -374,6 +432,7 @@
 
   // ---- Tela cheia ----
   const fullscreenBtn = document.getElementById("fullscreenBtn");
+  const fullscreenLabel = document.getElementById("fullscreenLabel");
 
   function isFullscreen() {
     return !!(
@@ -384,7 +443,10 @@
   }
 
   function updateFullscreenClass() {
-    document.body.classList.toggle("is-fullscreen", isFullscreen());
+    const full = isFullscreen();
+    document.body.classList.toggle("is-fullscreen", full);
+    fullscreenLabel.textContent = full ? "Sair" : "Tela cheia";
+    fullscreenBtn.title = full ? "Sair da tela cheia (F)" : "Tela cheia (F)";
   }
 
   function fullscreenSupported() {
@@ -424,16 +486,197 @@
   document.addEventListener("fullscreenchange", updateFullscreenClass);
   document.addEventListener("webkitfullscreenchange", updateFullscreenClass);
   document.addEventListener("mozfullscreenchange", updateFullscreenClass);
+  updateFullscreenClass();
 
   // Atalho de teclado: F
   document.addEventListener("keydown", (e) => {
     // Ignora quando o foco está em campos de texto
     if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
+    // Não sequestra Ctrl+F/Cmd+F nem repete a alternância ao segurar a tecla
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === "f" || e.key === "F") {
       e.preventDefault();
       toggleFullscreen();
     }
   });
+
+  // ---- Som (Web Audio API, sem arquivos externos) ----
+  const soundBtn = document.getElementById("soundBtn");
+  const soundLabel = document.getElementById("soundLabel");
+  const AudioCtor = window.AudioContext || window.webkitAudioContext;
+  const SOUND_STORAGE_KEY = "restaum:muted";
+  const MASTER_VOLUME = 0.5;
+
+  let audioCtx = null;
+  let masterGain = null;
+  let noiseBuffer = null;
+  let muted = false;
+
+  try {
+    muted = window.localStorage.getItem(SOUND_STORAGE_KEY) === "1";
+  } catch (err) {
+    // localStorage pode estar indisponível (ex.: modo privado).
+  }
+
+  function updateSoundButton() {
+    soundBtn.setAttribute("aria-pressed", String(!muted));
+    soundBtn.setAttribute("aria-label", muted ? "Ativar som" : "Desativar som");
+    soundBtn.title = muted ? "Ativar som" : "Desativar som";
+    soundLabel.textContent = muted ? "Mudo" : "Som";
+  }
+
+  function setMuted(nextMuted) {
+    muted = nextMuted;
+    try {
+      window.localStorage.setItem(SOUND_STORAGE_KEY, muted ? "1" : "0");
+    } catch (err) {
+      // Ignora falha de armazenamento; o estado continua válido na sessão.
+    }
+    if (audioCtx && masterGain) {
+      const now = audioCtx.currentTime;
+      masterGain.gain.cancelScheduledValues(now);
+      masterGain.gain.setTargetAtTime(muted ? 0 : MASTER_VOLUME, now, 0.01);
+    }
+    updateSoundButton();
+  }
+
+  function createNoiseBuffer(ctx) {
+    const length = Math.floor(ctx.sampleRate * 0.25);
+    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    return buffer;
+  }
+
+  function ensureAudio() {
+    if (!AudioCtor) return null;
+    try {
+      if (!audioCtx) {
+        audioCtx = new AudioCtor();
+        masterGain = audioCtx.createGain();
+        masterGain.gain.value = muted ? 0 : MASTER_VOLUME;
+
+        const compressor = audioCtx.createDynamicsCompressor();
+        compressor.threshold.value = -18;
+        compressor.knee.value = 18;
+        compressor.ratio.value = 6;
+        compressor.attack.value = 0.003;
+        compressor.release.value = 0.2;
+
+        masterGain.connect(compressor);
+        compressor.connect(audioCtx.destination);
+        noiseBuffer = createNoiseBuffer(audioCtx);
+      }
+      if (audioCtx.state === "suspended") {
+        const resume = audioCtx.resume();
+        if (resume && typeof resume.catch === "function") resume.catch(() => {});
+      }
+      return audioCtx;
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function applyEnvelope(gainNode, start, attack, duration, peak) {
+    const end = start + attack + duration;
+    gainNode.gain.setValueAtTime(0.0001, start);
+    gainNode.gain.exponentialRampToValueAtTime(Math.max(peak, 0.0002), start + attack);
+    gainNode.gain.exponentialRampToValueAtTime(0.0001, end);
+    return end;
+  }
+
+  function playTone(freqStart, freqEnd, duration, peak, type, delay) {
+    const ctx = ensureAudio();
+    if (!ctx || !masterGain || muted) return;
+    const start = ctx.currentTime + (delay || 0);
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type || "sine";
+    osc.frequency.setValueAtTime(freqStart, start);
+    if (freqEnd && freqEnd !== freqStart) {
+      osc.frequency.exponentialRampToValueAtTime(freqEnd, start + duration);
+    }
+    const end = applyEnvelope(gain, start, 0.006, duration, peak);
+    osc.connect(gain);
+    gain.connect(masterGain);
+    osc.start(start);
+    osc.stop(end + 0.02);
+  }
+
+  function playNoise(duration, peak, delay, filterType, freqStart, freqEnd, q) {
+    const ctx = ensureAudio();
+    if (!ctx || !masterGain || !noiseBuffer || muted) return;
+    const start = ctx.currentTime + (delay || 0);
+    const source = ctx.createBufferSource();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+    source.buffer = noiseBuffer;
+    filter.type = filterType || "bandpass";
+    filter.Q.value = q || 1;
+    filter.frequency.setValueAtTime(freqStart, start);
+    if (freqEnd && freqEnd !== freqStart) {
+      filter.frequency.exponentialRampToValueAtTime(freqEnd, start + duration);
+    }
+    const end = applyEnvelope(gain, start, 0.002, duration, peak);
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(masterGain);
+    source.start(start);
+    source.stop(end + 0.01);
+  }
+
+  function playJump() {
+    playNoise(0.055, 0.07, 0, "bandpass", 1200, 650, 0.9);
+    playTone(520, 430, 0.075, 0.05, "triangle", 0);
+  }
+
+  function playCapture() {
+    playNoise(0.03, 0.1, 0, "lowpass", 1800, 700, 0.7);
+    playTone(210, 120, 0.13, 0.12, "sine", 0);
+    playTone(420, 300, 0.07, 0.04, "triangle", 0);
+  }
+
+  function playMarimbaNote(freq, delay, peak, duration) {
+    playTone(freq, freq, duration, peak, "sine", delay);
+    playTone(freq * 2, freq * 2, duration * 0.55, peak * 0.28, "sine", delay);
+  }
+
+  function playVictory(perfect) {
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((freq, i) => {
+      playMarimbaNote(freq, i * 0.085, 0.09, i === notes.length - 1 ? 0.55 : 0.34);
+    });
+    if (perfect) {
+      playMarimbaNote(1318.51, 0.42, 0.05, 0.5);
+      playMarimbaNote(1567.98, 0.5, 0.035, 0.45);
+    }
+  }
+
+  // Ativa o áudio no primeiro gesto do usuário (política de autoplay).
+  let audioUnlocked = false;
+  function unlockAudio() {
+    if (audioUnlocked || muted || !AudioCtor) return;
+    audioUnlocked = true;
+    ensureAudio();
+  }
+
+  document.addEventListener("pointerdown", unlockAudio, { once: true });
+  document.addEventListener("keydown", unlockAudio, { once: true });
+
+  if (!AudioCtor) {
+    soundBtn.style.display = "none";
+  } else {
+    soundBtn.addEventListener("click", () => {
+      setMuted(!muted);
+      if (!muted) {
+        ensureAudio();
+        playTone(660, 660, 0.05, 0.045, "sine", 0);
+      }
+    });
+    updateSoundButton();
+  }
 
   // ---- Construção do tabuleiro em cruz (formato europeu, 33 buracos) ----
   const LAYOUT = [
@@ -454,6 +697,9 @@
   let history = [];
   let gameOver = false;
   let animating = false;
+  let moveTimer = null;
+  let overlayTimer = null;
+  let generation = 0;
 
   const boardEl = document.getElementById("board");
   const pegCountEl = document.getElementById("pegCount");
@@ -461,12 +707,33 @@
   const overlayEl = document.getElementById("overlay");
   const overlayTitle = document.getElementById("overlayTitle");
   const overlayText = document.getElementById("overlayText");
+  const undoBtn = document.getElementById("undoBtn");
+  const overlayUndoBtn = document.getElementById("overlayUndoBtn");
+  const overlayCloseBtn = document.getElementById("overlayCloseBtn");
+
+  function cancelPendingTimers() {
+    if (moveTimer !== null) {
+      clearTimeout(moveTimer);
+      moveTimer = null;
+    }
+    if (overlayTimer !== null) {
+      clearTimeout(overlayTimer);
+      overlayTimer = null;
+    }
+  }
+
+  function updateUndoButton() {
+    undoBtn.disabled = history.length === 0 || animating;
+  }
 
   function cloneBoard(b) {
     return b.map(row => row.slice());
   }
 
   function initBoard() {
+    generation++;
+    cancelPendingTimers();
+    animating = false;
     board = [];
     for (let r = 0; r < SIZE; r++) {
       const row = [];
@@ -485,6 +752,7 @@
     history = [];
     gameOver = false;
     overlayEl.classList.remove("show");
+    updateUndoButton();
     setMessage("Escolha uma peça para começar.");
   }
 
@@ -580,6 +848,7 @@
     }
 
     pegCountEl.textContent = countPegs();
+    updateUndoButton();
   }
 
   function onPegClick(r, c) {
@@ -607,29 +876,39 @@
     const move = moves.find(m => m.to.r === r && m.to.c === c);
     if (!move) return;
 
+    playJump();
     history.push(cloneBoard(board));
 
     const fromR = selected.r, fromC = selected.c;
     const overR = move.over.r, overC = move.over.c;
     selected = null;
 
-    // Anima o desaparecimento da peça capturada antes de atualizar o estado.
+    // Re-renderiza já para apagar o destaque da peça e dos destinos.
+    // A peça capturada é localizada de novo no DOM para animar o desaparecimento.
+    render();
+
     const overCellEl = boardEl.querySelector(`.cell[data-r="${overR}"][data-c="${overC}"]`);
     const overPegEl = overCellEl ? overCellEl.querySelector(".peg") : null;
+    const gen = generation;
 
     const finishMove = () => {
+      moveTimer = null;
+      // Ignora a conclusão se um reinício/desfazer invalidou esta jogada.
+      if (gen !== generation) return;
       board[fromR][fromC] = "empty";
       board[overR][overC] = "empty";
       board[r][c] = "peg";
       animating = false;
+      playCapture();
       render({ landedPeg: { r, c } });
       checkEndState();
     };
 
     if (overPegEl) {
       animating = true;
+      updateUndoButton();
       overPegEl.classList.add("removed");
-      setTimeout(finishMove, 220);
+      moveTimer = setTimeout(finishMove, 250);
     } else {
       finishMove();
     }
@@ -640,18 +919,19 @@
     if (remaining === 1) {
       gameOver = true;
       const onCenter = board[CENTER.r][CENTER.c] === "peg";
-      showOverlay(
+      scheduleOverlay(
         "Vitória!",
         onCenter
           ? "Sobrou apenas uma peça, exatamente no centro. Resultado perfeito!"
-          : "Sobrou apenas uma peça. Você venceu o jogo!"
+          : "Sobrou apenas uma peça. Você venceu o jogo!",
+        () => playVictory(onCenter)
       );
       setMessage("Parabéns! Restou apenas uma peça.");
       return;
     }
     if (!anyMoveExists()) {
       gameOver = true;
-      showOverlay(
+      scheduleOverlay(
         "Sem mais jogadas",
         `O jogo terminou com ${remaining} peças restantes. Tente reorganizar sua estratégia na próxima partida.`
       );
@@ -659,6 +939,20 @@
       return;
     }
     setMessage("Escolha uma peça para começar.");
+  }
+
+  // Espera o salto terminar antes de cobrir o tabuleiro com o overlay.
+  function scheduleOverlay(title, text, onShow) {
+    if (overlayTimer !== null) {
+      clearTimeout(overlayTimer);
+    }
+    const gen = generation;
+    overlayTimer = setTimeout(() => {
+      overlayTimer = null;
+      if (gen !== generation) return;
+      showOverlay(title, text);
+      if (typeof onShow === "function") onShow();
+    }, 300);
   }
 
   function showOverlay(title, text) {
@@ -669,10 +963,12 @@
 
   function undo() {
     if (history.length === 0 || animating) return;
+    cancelPendingTimers();
     board = history.pop();
     selected = null;
     gameOver = false;
     overlayEl.classList.remove("show");
+    updateUndoButton();
     render();
     setMessage("Jogada desfeita.");
   }
@@ -681,9 +977,12 @@
     initBoard();
     render();
   });
-  document.getElementById("undoBtn").addEventListener("click", undo);
-  document.getElementById("overlayBtn").addEventListener("click", () => {
+  undoBtn.addEventListener("click", undo);
+  overlayUndoBtn.addEventListener("click", undo);
+  overlayCloseBtn.addEventListener("click", () => {
     overlayEl.classList.remove("show");
+  });
+  document.getElementById("overlayBtn").addEventListener("click", () => {
     initBoard();
     render();
   });
