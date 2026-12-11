@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
-<title>Comic Web Reader - v5.3 oc</title>
+<title>CWR</title>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
@@ -125,6 +125,14 @@ input, textarea { user-select: text; }
     overflow: hidden;
     text-overflow: ellipsis;
 }
+.history-meta {
+    font-size: 10px;
+    color: #777;
+    margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
 
 #drop-zone {
     flex: 1;
@@ -148,6 +156,18 @@ input, textarea { user-select: text; }
     background: rgba(39, 174, 96, 0.07);
 }
 
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
 #viewer-container {
     display: none;
     width: 100vw;
@@ -159,18 +179,40 @@ input, textarea { user-select: text; }
     scrollbar-width: none;
     overscroll-behavior: contain;
 }
+#viewer-container:focus { outline: none; }
 #viewer-container::-webkit-scrollbar { display: none; }
 #viewer-container:active { cursor: grabbing; }
 
-#comic-img {
-    display: block;
+#spread-wrap {
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    height: 100%;
+    width: max-content;
     margin: 0 auto;
+    gap: 4px;
+    background: #000;
+}
+#comic-img,
+#comic-img-2 {
+    display: block;
     height: 100%;
     width: auto;
     transition: opacity 0.12s ease-in-out;
     pointer-events: none;
     opacity: 1;
+    flex: 0 0 auto;
 }
+#comic-img-2[hidden] { display: none; }
+
+#spread-wrap.fit-width { height: auto; }
+#spread-wrap.fit-width #comic-img,
+#spread-wrap.fit-width #comic-img-2 { height: auto; width: 100%; }
+#spread-wrap.fit-width.spread #comic-img,
+#spread-wrap.fit-width.spread #comic-img-2 { width: calc(50% - 2px); }
+#spread-wrap.fit-original { height: auto; }
+#spread-wrap.fit-original #comic-img,
+#spread-wrap.fit-original #comic-img-2 { height: auto; width: auto; }
 
 #ui-overlay {
     position: fixed;
@@ -181,13 +223,14 @@ input, textarea { user-select: text; }
     padding: 10px 20px;
     border-radius: 50px;
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     justify-content: center;
     gap: 12px;
     align-items: center;
-    opacity: 0.4;
+    opacity: 0.3;
     z-index: 10;
     max-width: calc(100vw - 24px);
+    overflow: hidden;
     box-sizing: border-box;
 }
 #ui-overlay:hover,
@@ -206,6 +249,8 @@ button {
 }
 button:hover { background: var(--accent-color); }
 button:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
+button:disabled { opacity: 0.35; cursor: default; }
+button:disabled:hover { background: #333; }
 
 button.nav-btn {
     width: auto;
@@ -229,11 +274,25 @@ button.nav-btn {
     padding: 10px 20px;
     border-radius: 4px;
     display: none;
+    align-items: center;
+    gap: 12px;
     z-index: 100;
     box-shadow: 0 2px 10px rgba(0,0,0,0.3);
     max-width: calc(100vw - 40px);
     box-sizing: border-box;
 }
+#error-message.visible { display: flex; }
+#error-retry {
+    width: auto;
+    height: 28px;
+    flex: 0 0 auto;
+    border-radius: 4px;
+    background: rgba(0, 0, 0, 0.35);
+    padding: 0 12px;
+    font-size: 12px;
+}
+#error-retry:hover { background: rgba(0, 0, 0, 0.55); }
+#error-retry[hidden] { display: none; }
 
 #keyboard-hint {
     position: fixed;
@@ -313,6 +372,40 @@ button.nav-btn {
 #goto-actions button { width: auto; padding: 0 16px; border-radius: 6px; font-size: 13px; }
 #goto-actions button.primary { background: var(--accent-color); }
 
+#shortcuts-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.6);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 200;
+}
+#shortcuts-overlay.visible { display: flex; }
+#shortcuts-box {
+    background: #1a1a1a;
+    border-radius: 12px;
+    padding: 24px 28px;
+    width: calc(100vw - 40px);
+    max-width: 420px;
+    max-height: calc(100vh - 40px);
+    overflow: auto;
+    box-shadow: 0 4px 24px rgba(0,0,0,0.5);
+    box-sizing: border-box;
+}
+#shortcuts-box h3 { margin: 0 0 14px; font-size: 16px; }
+.shortcuts-list {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 6px 14px;
+    font-size: 13px;
+    margin: 0 0 18px;
+}
+.shortcuts-list dt { color: var(--accent-color); font-weight: 600; white-space: nowrap; }
+.shortcuts-list dd { margin: 0; color: #ccc; }
+#shortcuts-actions { display: flex; justify-content: flex-end; }
+#shortcuts-actions button { width: auto; padding: 0 16px; border-radius: 6px; font-size: 13px; }
+
 @media (hover: none) {
     #ui-overlay { opacity: 1; }
     .history-delete-btn { opacity: 1; }
@@ -333,7 +426,7 @@ button.nav-btn {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    #comic-img, .history-thumb, .history-delete-btn, #page-info { transition: none; }
+    #comic-img, #comic-img-2, .history-thumb, .history-delete-btn, #page-info { transition: none; }
 }
 </style>
 </head>
@@ -345,26 +438,31 @@ button.nav-btn {
     <div id="history-items"></div>
 </div>
 
-<div id="drop-zone" role="button" tabindex="0" aria-label="Abrir arquivo CBZ, ZIP ou PDF">
+<div id="drop-zone" role="button" tabindex="0" aria-label="Abrir arquivo CBZ, ZIP, PDF ou imagens">
     <h2>Comic Web Reader</h2>
     <p>Arraste o arquivo ou clique</p>
-    <p style="font-size: 0.8em; color: #aaa;">(CBZ, ZIP ou PDF — os arquivos ficam no seu dispositivo)</p>
-    <input type="file" id="file-input" accept=".cbz,.zip,.pdf,application/zip,application/pdf" hidden>
+    <p style="font-size: 0.8em; color: #aaa;">(CBZ, ZIP ou PDF — ou várias imagens soltas; nada sai do seu dispositivo)</p>
+    <input type="file" id="file-input" accept=".cbz,.zip,.pdf,image/*,application/zip,application/pdf" multiple hidden>
 </div>
 
-<div id="viewer-container">
-    <img id="comic-img" alt="Página do quadrinho" draggable="false">
+<div id="viewer-container" role="main" tabindex="-1" aria-label="Leitor de quadrinhos">
+    <div id="spread-wrap">
+        <img id="comic-img" alt="Página do quadrinho" draggable="false">
+        <img id="comic-img-2" alt="" draggable="false" hidden>
+    </div>
     <div id="ui-overlay" role="toolbar" aria-label="Controles de leitura">
         <button type="button" data-action="zoom-out" title="Reduzir zoom" aria-label="Reduzir zoom">－</button>
         <button type="button" data-action="zoom-in" title="Aumentar zoom" aria-label="Aumentar zoom">＋</button>
-        <button type="button" data-action="zoom-reset" title="Resetar zoom (R)" aria-label="Resetar zoom">1:1</button>
+        <button type="button" data-action="zoom-reset" title="Resetar zoom (R)" aria-label="Resetar zoom" aria-keyshortcuts="r">1:1</button>
+        <button type="button" data-action="fit-cycle" title="Ajuste: altura (A)" aria-label="Modo de ajuste: altura" aria-keyshortcuts="a">⤢</button>
         <div class="divider" aria-hidden="true"></div>
-        <button type="button" class="nav-btn" data-action="prev" title="Página anterior (←)" aria-label="Página anterior">◀</button>
-        <span id="page-info" role="button" tabindex="0" data-action="goto-open" title="Clique para ir a uma página (G)" aria-live="polite">---</span>
-        <button type="button" class="nav-btn" data-action="next" title="Próxima página (→)" aria-label="Próxima página">▶</button>
+        <button type="button" class="nav-btn" data-action="prev" title="Página anterior (←)" aria-label="Página anterior" aria-keyshortcuts="ArrowLeft">◀</button>
+        <span id="page-info" role="button" tabindex="0" data-action="goto-open" title="Clique para ir a uma página (G)" aria-keyshortcuts="g">---</span>
+        <button type="button" class="nav-btn" data-action="next" title="Próxima página (→)" aria-label="Próxima página" aria-keyshortcuts="ArrowRight">▶</button>
         <div class="divider" aria-hidden="true"></div>
-        <button type="button" data-action="spread" title="Página dupla (D)" aria-label="Alternar página dupla">📖</button>
-        <button type="button" data-action="fullscreen" title="Tela cheia (F)" aria-label="Alternar tela cheia">⛶</button>
+        <button type="button" data-action="spread" title="Página dupla (D)" aria-label="Alternar página dupla" aria-keyshortcuts="d">📖</button>
+        <button type="button" data-action="fullscreen" title="Tela cheia (F)" aria-label="Alternar tela cheia" aria-keyshortcuts="f">⛶</button>
+        <button type="button" data-action="shortcuts-open" title="Atalhos (?)" aria-label="Ver atalhos de teclado" aria-keyshortcuts="?">?</button>
         <button type="button" data-action="close" title="Fechar" aria-label="Fechar quadrinho">✕</button>
     </div>
 </div>
@@ -380,25 +478,55 @@ button.nav-btn {
     </div>
 </div>
 
-<div id="error-message" role="alert" aria-live="assertive"></div>
+<div id="shortcuts-overlay" role="dialog" aria-modal="true" aria-labelledby="shortcuts-title" aria-hidden="true">
+    <div id="shortcuts-box">
+        <h3 id="shortcuts-title">Atalhos de teclado</h3>
+        <dl class="shortcuts-list">
+            <dt>← →</dt><dd>Página anterior / próxima</dd>
+            <dt>↑ ↓</dt><dd>Rolar verticalmente</dd>
+            <dt>Espaço / PageDown</dt><dd>Próxima página</dd>
+            <dt>PageUp</dt><dd>Página anterior</dd>
+            <dt>Home / End</dt><dd>Primeira / última página</dd>
+            <dt>+ / −</dt><dd>Aumentar / reduzir zoom</dd>
+            <dt>R ou 0</dt><dd>Resetar zoom</dd>
+            <dt>A</dt><dd>Ajuste: altura / largura / original</dd>
+            <dt>Ctrl + scroll</dt><dd>Zoom no ponto do cursor</dd>
+            <dt>D</dt><dd>Página dupla</dd>
+            <dt>G</dt><dd>Ir para página</dd>
+            <dt>O</dt><dd>Abrir outro arquivo</dd>
+            <dt>F</dt><dd>Tela cheia</dd>
+            <dt>Esc</dt><dd>Sair / fechar</dd>
+        </dl>
+        <div id="shortcuts-actions">
+            <button type="button" class="primary" data-action="shortcuts-close">Fechar</button>
+        </div>
+    </div>
+</div>
+
+<div id="error-message" role="alert" aria-live="assertive">
+    <span id="error-text"></span>
+    <button type="button" id="error-retry" data-action="retry-last" hidden>Tentar novamente</button>
+</div>
 <div id="keyboard-hint" role="status">
-    <strong>Atalhos:</strong><br>
-    ← →: Navegar<br>
-    ↑ ↓: Scroll<br>
-    + -: Zoom (R: resetar)<br>
-    Ctrl+Scroll: Zoom<br>
-    F: Tela cheia<br>
-    G: Ir para página<br>
-    D: Página dupla<br>
-    Home/End: Primeira/Última<br>
-    O: Abrir arquivo<br>
-    Esc: Sair / Fechar
+    <strong>Dica:</strong> pressione <kbd>?</kbd> para ver os atalhos.
 </div>
 <div id="loading-indicator" role="status" aria-live="polite">Carregando página...</div>
+<div id="page-announcer" class="sr-only" role="status" aria-live="polite"></div>
 
 <script>
 (() => {
 "use strict";
+
+// ---------------------------------------------------------------------------
+// Erros tipados
+// ---------------------------------------------------------------------------
+class ReaderError extends Error {
+  constructor(code, message) {
+    super(message);
+    this.name = "ReaderError";
+    this.code = code;
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Classe base (interface) para leitores
@@ -408,7 +536,7 @@ class ComicBookReader {
     const name = (file.name || "").toLowerCase();
     if (name.endsWith(".cbz") || name.endsWith(".zip")) return new CBZReader(file);
     if (name.endsWith(".pdf")) return new PDFReader(file);
-    throw new Error("Formato não suportado");
+    throw new ReaderError("format", "Formato não suportado. Use .cbz, .zip ou .pdf.");
   }
   async load()          { throw new Error("Método não implementado"); }
   get pageCount()       { throw new Error("Método não implementado"); }
@@ -432,14 +560,34 @@ class CBZReader extends ComicBookReader {
 
   async load() {
     if (typeof JSZip === "undefined")
-      throw new Error("Biblioteca JSZip não carregada. Verifique a conexão com a internet.");
-    this.zip = await JSZip.loadAsync(this.file);
+      throw new ReaderError("cdn", "Biblioteca JSZip não carregada. Verifique a conexão com a internet e tente novamente.");
+    try {
+      this.zip = await JSZip.loadAsync(this.file);
+    } catch {
+      throw new ReaderError("corrupt", "Não foi possível ler o arquivo CBZ/ZIP. Ele pode estar corrompido.");
+    }
     this.imageFiles = Object.keys(this.zip.files)
       .filter(f => !f.startsWith("__MACOSX/") && !/(^|\/)\._/.test(f))
       .filter(f => /\.(png|jpe?g|webp|gif|avif)$/i.test(f))
       .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
     if (this.imageFiles.length === 0)
-      throw new Error("Nenhuma imagem encontrada no arquivo CBZ/ZIP");
+      throw new ReaderError("empty", "Nenhuma imagem encontrada no arquivo CBZ/ZIP.");
+
+    // Proteção simples contra ZIPs anormais (bomba de descompressão / páginas demais).
+    const MAX_PAGES = 5000;
+    const MAX_UNCOMPRESSED = 3 * 1024 * 1024 * 1024; // 3 GB
+    if (this.imageFiles.length > MAX_PAGES)
+      throw new ReaderError("too-large", `O arquivo tem ${this.imageFiles.length} páginas (limite: ${MAX_PAGES}).`);
+
+    let uncompressed = 0;
+    for (const name of this.imageFiles) {
+      const entry = this.zip.file(name);
+      const size = entry && entry._data && entry._data.uncompressedSize;
+      if (typeof size === "number") uncompressed += size;
+    }
+    if (uncompressed > MAX_UNCOMPRESSED)
+      throw new ReaderError("too-large", "O conteúdo descompactado é grande demais para abrir com segurança.");
+
     return this;
   }
 
@@ -488,15 +636,36 @@ class PDFReader extends ComicBookReader {
     this.pdfDoc = null;
     this.cache = new Map();
     this.inflight = new Map();
+    this.activeTasks = new Map();
+    this.quality = 1;
+    this.loadingTask = null;
+    this.onLoadProgress = null;
     this.CACHE_LIMIT = 10;
     this.MAX_PIXELS = 6_000_000;
   }
 
   async load() {
     if (typeof pdfjsLib === "undefined")
-      throw new Error("Biblioteca PDF.js não carregada. Verifique a conexão com a internet.");
-    const data = new Uint8Array(await this.file.arrayBuffer());
-    this.pdfDoc = await pdfjsLib.getDocument({ data }).promise;
+      throw new ReaderError("cdn", "Biblioteca PDF.js não carregada. Verifique a conexão com a internet e tente novamente.");
+    let data;
+    try {
+      data = new Uint8Array(await this.file.arrayBuffer());
+      const loadingTask = pdfjsLib.getDocument({ data });
+      this.loadingTask = loadingTask;
+      if (typeof loadingTask.onProgress !== "undefined") {
+        loadingTask.onProgress = (info) => {
+          const pct = info && info.total ? info.loaded / info.total : 0;
+          if (typeof this.onLoadProgress === "function") {
+            try { this.onLoadProgress(pct); } catch { /* ignorado */ }
+          }
+        };
+      }
+      this.pdfDoc = await loadingTask.promise;
+    } catch {
+      throw new ReaderError("invalid-pdf", "Não foi possível abrir o PDF. O arquivo pode estar corrompido ou protegido.");
+    } finally {
+      this.loadingTask = null;
+    }
     return this;
   }
 
@@ -516,13 +685,33 @@ class PDFReader extends ComicBookReader {
     return promise;
   }
 
+  // Ajusta a resolucao de renderizacao e invalida o cache.
+  setQuality(quality) {
+    const next = Math.max(1, Math.min(2.5, quality));
+    if (Math.abs(next - this.quality) < 0.05) return false;
+    this.quality = next;
+    this.cancelPending([]);
+    this.inflight.clear();
+    this.cache.clear();
+    return true;
+  }
+
+  // Cancela renders em andamento, exceto os indices informados.
+  cancelPending(keep = []) {
+    const keepSet = new Set(keep);
+    for (const [index, task] of this.activeTasks) {
+      if (keepSet.has(index)) continue;
+      try { task.cancel(); } catch { /* ignorado */ }
+    }
+  }
+
   async renderPage(index) {
     if (!this.pdfDoc) throw new Error("PDF fechado");
     const page = await this.pdfDoc.getPage(index + 1);
     try {
       const base = page.getViewport({ scale: 1 });
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      let scale = dpr * 1.5;
+      let scale = dpr * 1.5 * (this.quality || 1);
       const area = base.width * base.height * scale * scale;
       if (area > this.MAX_PIXELS) scale *= Math.sqrt(this.MAX_PIXELS / area);
 
@@ -533,7 +722,14 @@ class PDFReader extends ComicBookReader {
       const ctx = canvas.getContext("2d", { alpha: false });
       ctx.fillStyle = "#fff";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
-      await page.render({ canvasContext: ctx, viewport }).promise;
+
+      const renderTask = page.render({ canvasContext: ctx, viewport });
+      this.activeTasks.set(index, renderTask);
+      try {
+        await renderTask.promise;
+      } finally {
+        this.activeTasks.delete(index);
+      }
 
       const blob = await new Promise((resolve, reject) => {
         canvas.toBlob(
@@ -557,6 +753,11 @@ class PDFReader extends ComicBookReader {
   close() {
     const doc = this.pdfDoc;
     this.pdfDoc = null;
+    if (this.loadingTask) {
+      try { this.loadingTask.destroy(); } catch { /* ignorado */ }
+      this.loadingTask = null;
+    }
+    this.cancelPending([]);
     this.cache.clear();
     this.inflight.clear();
     if (doc) doc.destroy().catch(() => {});
@@ -564,62 +765,141 @@ class PDFReader extends ComicBookReader {
 }
 
 // ---------------------------------------------------------------------------
+// Leitor de imagens soltas (livro virtual ordenado pelo nome)
+// ---------------------------------------------------------------------------
+class ImageListReader extends ComicBookReader {
+  constructor(files) {
+    super();
+    this.files = Array.from(files || []);
+  }
+
+  async load() {
+    if (this.files.length === 0)
+      throw new ReaderError("empty", "Nenhuma imagem válida encontrada.");
+    return this;
+  }
+
+  get pageCount() { return this.files.length; }
+
+  async getPage(index) {
+    const file = this.files[index];
+    if (!file) throw new Error(`Página ${index + 1} não encontrada`);
+    return file;
+  }
+
+  close() { this.files = []; }
+}
+
+// ---------------------------------------------------------------------------
 // Estado global
 // ---------------------------------------------------------------------------
 let currentReader    = null;
 let currentObjectURL = null;
+let currentObjectURL2 = null;
 let currentFileName  = "";
+let currentFileKey   = "";
 let currentIndex     = 0;
 
 let currentFileHandle = null;
+let lastLoadAttempt = null;
 const supportsFileHandle = typeof window.showOpenFilePicker === "function";
 
 let currentCoverThumbnail = null;
 let renderToken = 0;
+let loadToken = 0;
+
+const APP_VERSION = "v17";
 
 // 0 = simples; 1 = dupla par-ímpar (2-3); 2 = dupla ímpar-par (3-4)
 let viewMode = 0;
 let spreadAnchor = 0;
 
-/* Zoom */
+/* Zoom e ajuste */
 let zoomLevel = 1.0;
+let fitMode = "height"; // "height" | "width" | "original"
 const ZOOM_STEP = 0.1;
 const MIN_ZOOM  = 0.2;
 const MAX_ZOOM  = 4.0;
 const BASE_SIZE = 100;
+const FIT_MODES = ["height", "width", "original"];
+const FIT_LABELS = { height: "altura", width: "largura", original: "original" };
 
 /* Referências DOM */
 const container        = document.getElementById("viewer-container");
+const spreadWrap       = document.getElementById("spread-wrap");
 const img              = document.getElementById("comic-img");
+const img2             = document.getElementById("comic-img-2");
 const dropZone         = document.getElementById("drop-zone");
 const fileInput        = document.getElementById("file-input");
 const errorMessage     = document.getElementById("error-message");
+const errorText        = document.getElementById("error-text");
+const errorRetry       = document.getElementById("error-retry");
 const keyboardHint     = document.getElementById("keyboard-hint");
 const loadingIndicator = document.getElementById("loading-indicator");
 const pageInfoEl       = document.getElementById("page-info");
+const pageAnnouncer    = document.getElementById("page-announcer");
 const gotoOverlay      = document.getElementById("goto-overlay");
 const gotoInput        = document.getElementById("goto-input");
 const gotoLabel        = document.getElementById("goto-label");
+const shortcutsOverlay = document.getElementById("shortcuts-overlay");
+const zoomInBtn        = document.querySelector('[data-action="zoom-in"]');
+const zoomOutBtn       = document.querySelector('[data-action="zoom-out"]');
+const fitBtn           = document.querySelector('[data-action="fit-cycle"]');
 const historyBar       = document.getElementById("history-bar");
 const historyItemsEl   = document.getElementById("history-items");
+
+let gotoReturnFocus = null;
+let shortcutsReturnFocus = null;
+
+function trapFocus(overlay, e) {
+  if (e.key !== "Tab") return;
+  const focusables = [...overlay.querySelectorAll("button, input, [href], [tabindex]:not([tabindex='-1'])")]
+    .filter(el => !el.disabled && el.offsetParent !== null);
+  if (focusables.length === 0) return;
+  const first = focusables[0];
+  const last  = focusables[focusables.length - 1];
+  if (e.shiftKey && document.activeElement === first) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && document.activeElement === last) {
+    e.preventDefault();
+    first.focus();
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Utilitários de UI
 // ---------------------------------------------------------------------------
 let errorTimer = null;
-function showError(message) {
-  errorMessage.textContent = message;
-  errorMessage.style.display = "block";
+let errorRetryAction = null;
+
+function showError(message, { retry = null } = {}) {
+  errorText.textContent = message;
+  errorRetryAction = typeof retry === "function" ? retry : null;
+  errorRetry.hidden = !errorRetryAction;
+  errorMessage.classList.add("visible");
   if (errorTimer) clearTimeout(errorTimer);
-  errorTimer = setTimeout(() => {
-    errorMessage.style.display = "none";
-    errorTimer = null;
-  }, 5000);
+  const delay = errorRetryAction ? 12000 : 5000;
+  errorTimer = setTimeout(hideError, delay);
+}
+
+function hideError() {
+  errorMessage.classList.remove("visible");
+  errorRetryAction = null;
+  errorRetry.hidden = true;
+  if (errorTimer) { clearTimeout(errorTimer); errorTimer = null; }
+}
+
+function retryLastLoad() {
+  const action = errorRetryAction;
+  hideError();
+  if (action) action();
 }
 
 let loadingTimer = null;
-function showLoading(show) {
+function showLoading(show, message = null) {
   if (show) {
+    loadingIndicator.textContent = message || "Carregando página...";
     if (loadingTimer) return;
     loadingTimer = setTimeout(() => {
       loadingIndicator.style.display = "block";
@@ -627,7 +907,15 @@ function showLoading(show) {
   } else {
     if (loadingTimer) { clearTimeout(loadingTimer); loadingTimer = null; }
     loadingIndicator.style.display = "none";
+    loadingIndicator.textContent = "Carregando página...";
   }
+}
+
+// Atualiza o indicador durante o download/parse do PDF.
+function onPdfProgress(pct) {
+  const value = Math.max(0, Math.min(100, Math.round((pct || 0) * 100)));
+  loadingIndicator.textContent = `Carregando PDF… ${value}%`;
+  loadingIndicator.style.display = "block";
 }
 
 let hintTimer = null;
@@ -645,7 +933,7 @@ function updateTabTitle(filename) {
     const name = filename.replace(/\.(cbz|zip|pdf)$/i, "").replace(/_/g, " ");
     document.title = `${name} - Comic Web Reader`;
   } else {
-    document.title = "Comic Web Reader - v5.2";
+    document.title = `Comic Web Reader - ${APP_VERSION}`;
   }
 }
 
@@ -661,6 +949,63 @@ const Storage = {
     try { localStorage.removeItem(key); } catch { /* ignorado */ }
   }
 };
+
+// Identidade estavel do arquivo: nome + tamanho + data de modificacao.
+function fileKey(file) {
+  if (!file) return "";
+  return `${file.name || ""}::${file.size || 0}::${file.lastModified || 0}`;
+}
+
+// Hash FNV-1a: mantem a chave curta mesmo com dezenas de imagens soltas.
+function hashString(str) {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) {
+    hash ^= str.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(36);
+}
+
+// Progresso novo; se ainda nao existir, usa a chave antiga baseada so no nome.
+function getSavedIndex(key, name) {
+  const primary = parseInt(Storage.get("prog_" + key), 10);
+  if (!isNaN(primary)) return primary;
+  const legacy = parseInt(Storage.get("prog_" + name), 10);
+  return isNaN(legacy) ? 0 : legacy;
+}
+
+// Preferências de leitura por livro (zoom, ajuste e modo de página).
+function loadPrefs(key) {
+  try {
+    const raw = Storage.get("prefs_" + key);
+    if (!raw) return null;
+    const data = JSON.parse(raw);
+    return data && typeof data === "object" ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+let prefsSaveTimer = null;
+function savePrefs() {
+  if (!currentFileName) return;
+  const key = "prefs_" + (currentFileKey || currentFileName);
+  Storage.set(key, JSON.stringify({
+    zoom: zoomLevel,
+    fit: fitMode,
+    view: viewMode,
+    anchor: spreadAnchor
+  }));
+}
+
+function schedulePrefsSave() {
+  if (!currentFileName) return;
+  if (prefsSaveTimer) clearTimeout(prefsSaveTimer);
+  prefsSaveTimer = setTimeout(() => {
+    prefsSaveTimer = null;
+    savePrefs();
+  }, 300);
+}
 
 // ---------------------------------------------------------------------------
 // Histórico de leitura (IndexedDB)
@@ -718,28 +1063,37 @@ async function historyGet(fileName) {
 }
 
 async function historyPut(entry) {
-  try {
+  const write = async (value) => {
     const db = await openHistoryDB();
     await new Promise((resolve, reject) => {
       const tx = db.transaction(HISTORY_STORE, "readwrite");
-      tx.objectStore(HISTORY_STORE).put(entry);
+      tx.objectStore(HISTORY_STORE).put(value);
       tx.oncomplete = () => resolve();
       tx.onerror    = () => reject(tx.error);
     });
-  } catch { /* best-effort */ }
+  };
+  try {
+    await write(entry);
+  } catch (err) {
+    // Browsers sem suporte a clonar FileSystemHandle: grava sem o handle.
+    if (entry.fileHandle && (err.name === "DataCloneError" || err.name === "NotSupportedError")) {
+      const { fileHandle, ...rest } = entry;
+      try { await write(rest); } catch { /* best-effort */ }
+    }
+  }
 }
 
-async function historyDelete(fileName) {
+async function historyDelete(key, { removeProgress = true } = {}) {
   try {
     const db = await openHistoryDB();
     await new Promise((resolve, reject) => {
       const tx = db.transaction(HISTORY_STORE, "readwrite");
-      tx.objectStore(HISTORY_STORE).delete(fileName);
+      tx.objectStore(HISTORY_STORE).delete(key);
       tx.oncomplete = () => resolve();
       tx.onerror    = () => reject(tx.error);
     });
   } catch { /* best-effort */ }
-  Storage.remove("prog_" + fileName);
+  if (removeProgress) Storage.remove("prog_" + key);
 }
 
 async function pruneHistory() {
@@ -747,7 +1101,7 @@ async function pruneHistory() {
   if (items.length <= HISTORY_MAX_ITEMS) return;
   const excedentes = items.slice(HISTORY_MAX_ITEMS);
   for (const entry of excedentes) {
-    await historyDelete(entry.fileName);
+    await historyDelete(entry.fileName, { removeProgress: false });
   }
 }
 
@@ -791,31 +1145,54 @@ async function generateCoverThumbnail(reader) {
   }
 }
 
+// Gera a capa em segundo plano, sem atrasar a primeira pagina.
+function scheduleCoverThumbnail(reader) {
+  generateCoverThumbnail(reader)
+    .then(thumb => {
+      if (!thumb || currentReader !== reader) return;
+      currentCoverThumbnail = thumb;
+      scheduleHistoryUpdate();
+    })
+    .catch(() => { /* best-effort */ });
+}
+
 // ---------------------------------------------------------------------------
 // Atualização do histórico (debounce + mesclagem com entrada existente)
 // ---------------------------------------------------------------------------
 let historyUpdateTimer = null;
 let historyQueue = Promise.resolve();
 
-async function updateHistoryEntry() {
-  if (!currentReader || !currentFileName) return;
-  const existing = await historyGet(currentFileName);
-  const entry = {
-    fileName: currentFileName,
-    currentIndex: currentIndex,
+function buildHistorySnapshot() {
+  if (!currentReader || !currentFileName) return null;
+  return {
+    fileName: currentFileKey || currentFileName,
+    name: currentFileName,
+    currentIndex,
     pageCount: currentReader.pageCount,
-    timestamp: Date.now(),
-    thumbnail: currentCoverThumbnail || (existing && existing.thumbnail) || null,
-    fileHandle: currentFileHandle || (existing && existing.fileHandle) || null
+    thumbnail: currentCoverThumbnail,
+    fileHandle: currentFileHandle,
+    timestamp: Date.now()
+  };
+}
+
+async function updateHistoryEntry(snapshot = buildHistorySnapshot()) {
+  if (!snapshot) return;
+  const existing = await historyGet(snapshot.fileName);
+  const entry = {
+    ...snapshot,
+    thumbnail: snapshot.thumbnail || (existing && existing.thumbnail) || null,
+    fileHandle: snapshot.fileHandle || (existing && existing.fileHandle) || null
   };
   await historyPut(entry);
 }
 
 function scheduleHistoryUpdate() {
+  const snapshot = buildHistorySnapshot();
+  if (!snapshot) return;
   if (historyUpdateTimer) clearTimeout(historyUpdateTimer);
   historyUpdateTimer = setTimeout(() => {
     historyUpdateTimer = null;
-    historyQueue = historyQueue.then(updateHistoryEntry).catch(() => {});
+    historyQueue = historyQueue.then(() => updateHistoryEntry(snapshot)).catch(() => {});
   }, 500);
 }
 
@@ -823,6 +1200,23 @@ function cancelScheduledHistoryUpdate() {
   if (historyUpdateTimer) {
     clearTimeout(historyUpdateTimer);
     historyUpdateTimer = null;
+  }
+}
+
+// Grava o progresso de forma sincrona ao sair/ocultar a aba.
+function flushProgress() {
+  if (!currentReader || !currentFileName) return;
+  Storage.set("prog_" + (currentFileKey || currentFileName), currentIndex);
+  savePrefs();
+  const snapshot = buildHistorySnapshot();
+  if (snapshot) {
+    historyQueue = historyQueue.then(() => updateHistoryEntry(snapshot)).catch(() => {});
+  }
+}
+
+function requestPersistentStorage() {
+  if (navigator.storage && typeof navigator.storage.persist === "function") {
+    navigator.storage.persist().catch(() => { /* ignorado */ });
   }
 }
 
@@ -843,12 +1237,13 @@ async function renderHistoryBar() {
   historyBar.classList.add("visible");
 
   for (const entry of items) {
+    const displayName = entry.name || entry.fileName;
     const item = document.createElement("div");
     item.className = "history-item";
-    item.title = entry.fileName;
+    item.title = displayName;
     item.setAttribute("role", "button");
     item.tabIndex = 0;
-    item.setAttribute("aria-label", `Continuar lendo ${entry.fileName}`);
+    item.setAttribute("aria-label", `Continuar lendo ${displayName}`);
     item.addEventListener("click", () => resumeFromHistory(entry));
     item.addEventListener("keydown", e => {
       if (e.target !== item) return;
@@ -863,26 +1258,34 @@ async function renderHistoryBar() {
     thumb.alt = "";
     if (entry.thumbnail) thumb.src = entry.thumbnail;
 
+    const total = entry.pageCount || 0;
+    const savedIndex = Number.isInteger(entry.currentIndex) ? entry.currentIndex : 0;
+
     const progress = document.createElement("div");
     progress.className = "history-progress";
     const fill = document.createElement("div");
     fill.className = "history-progress-fill";
-    const pct = entry.pageCount
-      ? Math.min(100, Math.max(0, Math.round(((entry.currentIndex + 1) / entry.pageCount) * 100)))
+    const pct = total
+      ? Math.min(100, Math.max(0, Math.round(((savedIndex + 1) / total) * 100)))
       : 0;
     fill.style.width = pct + "%";
     progress.appendChild(fill);
 
     const name = document.createElement("div");
     name.className = "history-name";
-    name.textContent = entry.fileName;
+    name.textContent = displayName;
+
+    const meta = document.createElement("div");
+    meta.className = "history-meta";
+    const current = total ? Math.min(savedIndex + 1, total) : 0;
+    meta.textContent = total ? `Página ${current}/${total} · ${pct}%` : "Página —";
 
     const deleteBtn = document.createElement("button");
     deleteBtn.className = "history-delete-btn";
     deleteBtn.type = "button";
     deleteBtn.textContent = "✕";
     deleteBtn.title = "Remover do histórico";
-    deleteBtn.setAttribute("aria-label", "Remover " + entry.fileName + " do histórico");
+    deleteBtn.setAttribute("aria-label", "Remover " + displayName + " do histórico");
     deleteBtn.addEventListener("click", async (ev) => {
       ev.stopPropagation();
       await historyDelete(entry.fileName);
@@ -892,6 +1295,7 @@ async function renderHistoryBar() {
     item.appendChild(thumb);
     item.appendChild(progress);
     item.appendChild(name);
+    item.appendChild(meta);
     item.appendChild(deleteBtn);
 
     historyItemsEl.appendChild(item);
@@ -917,52 +1321,75 @@ async function resumeFromHistory(entry) {
       console.error("Falha ao reabrir handle do histórico:", err);
     }
   }
-  showError(`Selecione o arquivo "${entry.fileName}" para retomar a leitura.`);
+  showError(`Selecione o arquivo "${entry.name || entry.fileName}" para retomar a leitura.`);
   handleDropZoneClick();
 }
 
 // ---------------------------------------------------------------------------
-// Carregamento do arquivo (transacional: só troca o leitor após sucesso)
+// Carregamento (transacional: só troca o leitor após sucesso)
 // ---------------------------------------------------------------------------
-async function loadFile(file, fileHandle = null) {
-  const name = file && file.name ? file.name : "";
-  if (!/\.(cbz|zip|pdf)$/i.test(name)) {
-    showError("Por favor, selecione um arquivo .cbz, .zip ou .pdf válido");
-    return;
+async function loadReader(newReader, { name, key, fileHandle = null, retry = null, onProgress = null }) {
+  const myLoad = ++loadToken;
+
+  // Grava o estado do livro anterior antes de trocar de leitor.
+  if (currentReader) {
+    if (prefsSaveTimer) { clearTimeout(prefsSaveTimer); prefsSaveTimer = null; }
+    savePrefs();
   }
 
   // Garante que o progresso do livro anterior seja gravado antes da troca.
   cancelScheduledHistoryUpdate();
   try { await historyQueue; } catch { /* ignorado */ }
+  if (myLoad !== loadToken) { try { newReader.close(); } catch { /* ignorado */ } return false; }
 
   showLoading(true);
-  let newReader = null;
+  let adopted = false;
 
   try {
-    newReader = await ComicBookReader.loadFile(file);
+    if (typeof onProgress === "function") newReader.onLoadProgress = onProgress;
     await newReader.load();
+    if (myLoad !== loadToken) return false;
 
     // Sucesso: invalida renders antigos e só então fecha o leitor anterior.
     renderToken++;
-    if (currentReader) { currentReader.close(); currentReader = null; }
+    if (currentReader) { try { currentReader.close(); } catch { /* ignorado */ } }
 
     currentReader = newReader;
-    newReader = null;
+    adopted = true;
     currentFileHandle = fileHandle || null;
     currentFileName = name;
+    currentFileKey = key || name;
+    lastAnnounced = "";
 
     // Remove a imagem do livro anterior para não exibir conteúdo obsoleto.
     if (currentObjectURL) { URL.revokeObjectURL(currentObjectURL); currentObjectURL = null; }
+    if (currentObjectURL2) { URL.revokeObjectURL(currentObjectURL2); currentObjectURL2 = null; }
     img.removeAttribute("src");
+    img2.removeAttribute("src");
+    img2.hidden = true;
 
-    currentCoverThumbnail = await generateCoverThumbnail(currentReader);
+    currentCoverThumbnail = null;
 
-    const saved = parseInt(Storage.get("prog_" + name), 10) || 0;
+    const saved = getSavedIndex(currentFileKey, name);
     currentIndex = Math.max(0, Math.min(saved, currentReader.pageCount - 1));
 
-    zoomLevel = 1.0;
+    const prefs = loadPrefs(currentFileKey);
+    zoomLevel = prefs && Number.isFinite(prefs.zoom)
+      ? clamp(prefs.zoom, MIN_ZOOM, MAX_ZOOM)
+      : 1.0;
+    fitMode = prefs && FIT_MODES.includes(prefs.fit) ? prefs.fit : "height";
     viewMode = 0;
     spreadAnchor = 0;
+    if (prefs && (prefs.view === 1 || prefs.view === 2) && currentReader.pageCount > 1) {
+      const left = pairLeft(prefs.view, currentIndex);
+      if (left !== -1) {
+        viewMode = prefs.view;
+        currentIndex = left;
+      }
+    }
+    if (typeof currentReader.setQuality === "function") {
+      currentReader.setQuality(Math.max(1, Math.min(2.5, zoomLevel)));
+    }
 
     dropZone.style.display = "none";
     container.style.display = "block";
@@ -970,67 +1397,201 @@ async function loadFile(file, fileHandle = null) {
 
     await updateHistoryEntry();
     await pruneHistory();
+    if (myLoad !== loadToken) return false;
 
     await renderPage();
+    if (myLoad !== loadToken) return false;
+
     updateTabTitle(name);
     showKeyboardHint();
+    scheduleCoverThumbnail(currentReader);
+    try { container.focus({ preventScroll: true }); } catch { /* ignorado */ }
+    return true;
   } catch (error) {
-    if (newReader) { try { newReader.close(); } catch { /* ignorado */ } }
+    if (myLoad !== loadToken) return false;
     console.error("Erro ao carregar arquivo:", error);
-    showError(error.message || "Erro ao carregar arquivo. Verifique se é um CBZ ou PDF válido.");
+    const message = error && error.message
+      ? error.message
+      : "Erro ao carregar arquivo. Verifique se é um CBZ ou PDF válido.";
+    const canRetry = error && error.code === "cdn";
+    showError(message, { retry: canRetry ? retry : null });
+    return false;
   } finally {
-    showLoading(false);
+    if (!adopted) { try { newReader.close(); } catch { /* ignorado */ } }
+    if (myLoad === loadToken) showLoading(false);
   }
+}
+
+async function loadFile(file, fileHandle = null) {
+  const name = file && file.name ? file.name : "";
+  if (!/\.(cbz|zip|pdf)$/i.test(name)) {
+    showError("Por favor, selecione um arquivo .cbz, .zip ou .pdf válido.");
+    return;
+  }
+
+  // Arquivos muito grandes podem travar a decodificação; pede confirmação.
+  const WARN_FILE_BYTES = 700 * 1024 * 1024; // 700 MB
+  if (file.size > WARN_FILE_BYTES) {
+    const mb = Math.round(file.size / (1024 * 1024));
+    const ok = window.confirm(
+      `Este arquivo tem ${mb} MB e pode demorar para abrir. Deseja continuar?`
+    );
+    if (!ok) return;
+  }
+
+  lastLoadAttempt = { file, fileHandle };
+  let reader;
+  try {
+    reader = await ComicBookReader.loadFile(file);
+  } catch (error) {
+    showError(error.message || "Formato não suportado.");
+    return;
+  }
+
+  await loadReader(reader, {
+    name,
+    key: fileKey(file),
+    fileHandle,
+    retry: () => loadFile(file, fileHandle),
+    onProgress: onPdfProgress
+  });
+}
+
+// Várias imagens soltas viram um livro virtual, ordenado pelo nome.
+async function loadImageList(files) {
+  const list = Array.from(files)
+    .filter(f => /\.(png|jpe?g|webp|gif|avif)$/i.test(f.name || ""))
+    .sort((a, b) => (a.name || "").localeCompare(b.name || "", undefined, { numeric: true }));
+
+  if (list.length === 0) {
+    showError("Nenhuma imagem válida encontrada.");
+    return;
+  }
+
+  if (list.length > 5000) {
+    showError(`Foram selecionadas ${list.length} imagens (limite: 5000).`);
+    return;
+  }
+
+  await loadReader(new ImageListReader(list), {
+    name: `Imagens (${list.length})`,
+    key: "images-" + hashString(list.map(fileKey).join("|")) + "-" + list.length
+  });
+}
+
+// Decide o que fazer com um conjunto de arquivos arrastados/colados.
+function handleFiles(fileList) {
+  const files = Array.from(fileList || []);
+  if (files.length === 0) return;
+
+  const books = files.filter(f => /\.(cbz|zip|pdf)$/i.test(f.name || ""));
+  if (books.length > 0) {
+    if (books.length < files.length) {
+      showError("Apenas o primeiro arquivo CBZ/ZIP/PDF será aberto.");
+    }
+    loadFile(books[0], null);
+    return;
+  }
+
+  const images = files.filter(f => /\.(png|jpe?g|webp|gif|avif)$/i.test(f.name || ""));
+  if (images.length > 0) {
+    loadImageList(images);
+    return;
+  }
+
+  showError("Nenhum arquivo suportado foi encontrado.");
 }
 
 // ---------------------------------------------------------------------------
 // Renderização de página (token evita renders concorrentes)
 // ---------------------------------------------------------------------------
-async function renderPage() {
+// Anúncio para leitores de tela, apenas quando a página muda.
+let lastAnnounced = "";
+function announcePage(text) {
+  if (!text || text === lastAnnounced) return;
+  lastAnnounced = text;
+  pageAnnouncer.textContent = text;
+}
+
+async function renderPage({ preserveView = false } = {}) {
   if (!currentReader) return;
   const myToken = ++renderToken;
+  const reader = currentReader;
+  const indices = viewMode === 0 ? [currentIndex] : [currentIndex, currentIndex + 1];
 
-  img.style.opacity = 0;
+  if (typeof reader.cancelPending === "function") reader.cancelPending(indices);
+
+  const oldScrollLeft = container.scrollLeft;
+  const oldScrollTop  = container.scrollTop;
+
+  if (!preserveView) {
+    img.style.opacity = 0;
+    img2.style.opacity = 0;
+  }
   showLoading(true);
 
   try {
-    const blob = viewMode === 0
-      ? await currentReader.getPage(currentIndex)
-      : await buildSpreadBlob(currentIndex);
+    const blobs = await Promise.all(indices.map(i => reader.getPage(i)));
+    if (myToken !== renderToken || currentReader !== reader) return;
+    if (blobs.some(b => !b)) throw new Error(`Erro ao carregar página ${currentIndex + 1}`);
 
-    if (myToken !== renderToken || !currentReader) return;
-    if (!blob) throw new Error(`Erro ao carregar página ${currentIndex + 1}`);
-
-    const url = URL.createObjectURL(blob);
+    const urls = blobs.map(b => URL.createObjectURL(b));
     try {
-      const pre = new Image();
-      pre.src = url;
-      await pre.decode();
+      await Promise.all(urls.map(url => {
+        const pre = new Image();
+        pre.src = url;
+        return pre.decode();
+      }));
     } catch {
-      URL.revokeObjectURL(url);
+      urls.forEach(u => URL.revokeObjectURL(u));
       throw new Error(`Erro ao carregar página ${currentIndex + 1}`);
     }
 
-    if (myToken !== renderToken) { URL.revokeObjectURL(url); return; }
-
-    const oldUrl = currentObjectURL;
-    currentObjectURL = url;
-    img.src = url;
-    img.style.opacity = 1;
-    if (oldUrl) URL.revokeObjectURL(oldUrl);
-
-    container.scrollTop  = 0;
-    container.scrollLeft = 0;
-
-    if (viewMode === 0) {
-      pageInfoEl.textContent = `${currentIndex + 1} / ${currentReader.pageCount}`;
-      img.alt = `Página ${currentIndex + 1} de ${currentReader.pageCount}`;
-    } else {
-      pageInfoEl.textContent = `${currentIndex + 1}-${currentIndex + 2} / ${currentReader.pageCount}`;
-      img.alt = `Páginas ${currentIndex + 1} e ${currentIndex + 2} de ${currentReader.pageCount}`;
+    if (myToken !== renderToken || currentReader !== reader) {
+      urls.forEach(u => URL.revokeObjectURL(u));
+      return;
     }
 
-    Storage.set("prog_" + currentFileName, currentIndex);
+    const oldUrls = [currentObjectURL, currentObjectURL2];
+    currentObjectURL = urls[0] || null;
+    currentObjectURL2 = urls[1] || null;
+
+    img.src = urls[0];
+    if (urls[1]) {
+      img2.src = urls[1];
+      img2.hidden = false;
+    } else {
+      img2.removeAttribute("src");
+      img2.hidden = true;
+    }
+
+    oldUrls.forEach(u => { if (u) URL.revokeObjectURL(u); });
+
+    img.style.opacity = 1;
+    img2.style.opacity = 1;
+
+    if (preserveView) {
+      container.scrollLeft = oldScrollLeft;
+      container.scrollTop  = oldScrollTop;
+    } else {
+      container.scrollTop  = 0;
+      container.scrollLeft = 0;
+    }
+
+    if (viewMode === 0) {
+      pageInfoEl.textContent = `${currentIndex + 1} / ${reader.pageCount}`;
+      img.alt = `Página ${currentIndex + 1} de ${reader.pageCount}`;
+      img2.alt = "";
+      announcePage(`Página ${currentIndex + 1} de ${reader.pageCount}`);
+    } else {
+      pageInfoEl.textContent = `${currentIndex + 1}-${currentIndex + 2} / ${reader.pageCount}`;
+      img.alt = `Página ${currentIndex + 1} de ${reader.pageCount}`;
+      img2.alt = `Página ${currentIndex + 2} de ${reader.pageCount}`;
+      announcePage(`Páginas ${currentIndex + 1} e ${currentIndex + 2} de ${reader.pageCount}`);
+    }
+
+    Storage.set("prog_" + (currentFileKey || currentFileName), currentIndex);
+    schedulePrefsSave();
     scheduleHistoryUpdate();
     applyZoom();
     prefetchNextPages();
@@ -1039,6 +1600,7 @@ async function renderPage() {
     console.error("Erro ao renderizar página:", error);
     showError(error.message || "Erro ao carregar página. Tente novamente.");
     img.style.opacity = 1;
+    img2.style.opacity = 1;
   } finally {
     if (myToken === renderToken) showLoading(false);
   }
@@ -1065,52 +1627,7 @@ function pairLeft(mode, idx) {
   return (left >= 0 && left + 1 < currentReader.pageCount) ? left : -1;
 }
 
-async function buildSpreadBlob(index) {
-  if (!currentReader) throw new Error("Nenhum quadrinho aberto");
-  const [b1, b2] = await Promise.all([
-    currentReader.getPage(index),
-    currentReader.getPage(index + 1)
-  ]);
-  const urls = [URL.createObjectURL(b1), URL.createObjectURL(b2)];
-  try {
-    const imgs = await Promise.all(urls.map(u => new Promise((resolve, reject) => {
-      const im = new Image();
-      im.onload  = () => resolve(im);
-      im.onerror = () => reject(new Error("Erro ao montar a página dupla"));
-      im.src = u;
-    })));
-
-    const naturalH = Math.max(imgs[0].naturalHeight, imgs[1].naturalHeight);
-    if (!naturalH) throw new Error("Imagem inválida na página dupla");
-
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const maxH = Math.min(3000, Math.round((window.innerHeight || 1080) * dpr * 1.25));
-    const h = Math.min(naturalH, maxH);
-    const h0 = imgs[0].naturalHeight || h;
-    const h1 = imgs[1].naturalHeight || h;
-    const w0 = Math.max(1, Math.round(imgs[0].naturalWidth * h / h0));
-    const w1 = Math.max(1, Math.round(imgs[1].naturalWidth * h / h1));
-
-    const canvas = document.createElement("canvas");
-    canvas.width = w0 + w1;
-    canvas.height = h;
-    const ctx = canvas.getContext("2d", { alpha: false });
-    ctx.fillStyle = "#000";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(imgs[0], 0, 0, w0, h);
-    ctx.drawImage(imgs[1], w0, 0, w1, h);
-
-    return await new Promise((resolve, reject) => {
-      canvas.toBlob(
-        b => b ? resolve(b) : reject(new Error("Falha ao montar a página dupla")),
-        "image/jpeg",
-        0.92
-      );
-    });
-  } finally {
-    urls.forEach(u => URL.revokeObjectURL(u));
-  }
-}
+// A pagina dupla agora usa duas <img> lado a lado (sem canvas).
 
 // Ciclo: simples → par-ímpar → ímpar-par → simples (pula estados impossíveis)
 function cycleSpread() {
@@ -1126,6 +1643,7 @@ function cycleSpread() {
     viewMode = next;
     currentIndex = pairLeft(next, spreadAnchor);
   }
+  schedulePrefsSave();
   renderPage();
 }
 
@@ -1137,8 +1655,47 @@ function clamp(value, min, max) {
 }
 
 function applyZoom() {
-  img.style.height = (BASE_SIZE * zoomLevel) + "%";
-  img.style.width  = "auto";
+  spreadWrap.classList.remove("fit-height", "fit-width", "fit-original");
+  spreadWrap.classList.add("fit-" + fitMode);
+  spreadWrap.classList.toggle("spread", !img2.hidden);
+
+  // Limpa estilos inline antes de aplicar o modo atual.
+  spreadWrap.style.width = "";
+  spreadWrap.style.height = "";
+  img.style.width = "";
+  img.style.height = "";
+  img2.style.width = "";
+  img2.style.height = "";
+
+  if (fitMode === "height") {
+    spreadWrap.style.height = (BASE_SIZE * zoomLevel) + "%";
+  } else if (fitMode === "width") {
+    spreadWrap.style.width = (BASE_SIZE * zoomLevel) + "%";
+  } else {
+    const w1 = img.naturalWidth || 0;
+    if (w1) img.style.width = Math.round(w1 * zoomLevel) + "px";
+    if (!img2.hidden) {
+      const w2 = img2.naturalWidth || 0;
+      if (w2) img2.style.width = Math.round(w2 * zoomLevel) + "px";
+    }
+  }
+
+  zoomOutBtn.disabled = zoomLevel <= MIN_ZOOM + 0.0001;
+  zoomInBtn.disabled  = zoomLevel >= MAX_ZOOM - 0.0001;
+  const label = FIT_LABELS[fitMode];
+  fitBtn.title = `Ajuste: ${label} (A)`;
+  fitBtn.setAttribute("aria-label", `Modo de ajuste: ${label}`);
+}
+
+function cycleFit() {
+  const i = FIT_MODES.indexOf(fitMode);
+  fitMode = FIT_MODES[(i + 1) % FIT_MODES.length];
+  zoomLevel = 1.0;
+  applyZoom();
+  container.scrollTop  = 0;
+  container.scrollLeft = 0;
+  schedulePrefsSave();
+  schedulePdfRerender();
 }
 
 function setZoom(newZoom, clientX, clientY) {
@@ -1160,16 +1717,34 @@ function setZoom(newZoom, clientX, clientY) {
     container.scrollLeft = rx * container.scrollWidth - px;
     container.scrollTop  = ry * container.scrollHeight - py;
   });
+
+  schedulePrefsSave();
+  schedulePdfRerender();
 }
 
 function zoomIn()  { setZoom(zoomLevel + ZOOM_STEP); }
 function zoomOut() { setZoom(zoomLevel - ZOOM_STEP); }
+
+let pdfRerenderTimer = null;
+function schedulePdfRerender() {
+  if (!(currentReader instanceof PDFReader)) return;
+  if (pdfRerenderTimer) clearTimeout(pdfRerenderTimer);
+  pdfRerenderTimer = setTimeout(() => {
+    pdfRerenderTimer = null;
+    if (!(currentReader instanceof PDFReader)) return;
+    const target = Math.max(1, Math.min(2.5, zoomLevel));
+    if (!currentReader.setQuality(target)) return;
+    renderPage({ preserveView: true });
+  }, 250);
+}
 
 function resetZoom() {
   zoomLevel = 1.0;
   applyZoom();
   container.scrollTop  = 0;
   container.scrollLeft = 0;
+  schedulePrefsSave();
+  schedulePdfRerender();
 }
 
 // ---------------------------------------------------------------------------
@@ -1183,6 +1758,7 @@ function nextPage() {
   const target = Math.min(currentIndex + (wasSpread ? 2 : 1), last);
   if (target === currentIndex && !wasSpread) return;
   currentIndex = target;
+  schedulePrefsSave();
   renderPage();
 }
 
@@ -1193,6 +1769,7 @@ function prevPage() {
   const target = Math.max(currentIndex - 1, 0);
   if (target === currentIndex && !wasSpread) return;
   currentIndex = target;
+  schedulePrefsSave();
   renderPage();
 }
 
@@ -1201,6 +1778,7 @@ function prevPage() {
 // ---------------------------------------------------------------------------
 function openGoto() {
   if (!currentReader) return;
+  gotoReturnFocus = document.activeElement;
   gotoInput.max   = currentReader.pageCount;
   gotoInput.value = currentIndex + 1;
   gotoLabel.textContent = `Ir para a página (1 – ${currentReader.pageCount}):`;
@@ -1211,8 +1789,31 @@ function openGoto() {
 }
 
 function closeGoto() {
+  const wasVisible = gotoOverlay.classList.contains("visible");
   gotoOverlay.classList.remove("visible");
   gotoOverlay.setAttribute("aria-hidden", "true");
+  if (wasVisible && gotoReturnFocus && typeof gotoReturnFocus.focus === "function") {
+    try { gotoReturnFocus.focus(); } catch { /* ignorado */ }
+  }
+  gotoReturnFocus = null;
+}
+
+function openShortcuts() {
+  shortcutsReturnFocus = document.activeElement;
+  shortcutsOverlay.classList.add("visible");
+  shortcutsOverlay.setAttribute("aria-hidden", "false");
+  const target = shortcutsOverlay.querySelector("button");
+  if (target) target.focus();
+}
+
+function closeShortcuts() {
+  const wasVisible = shortcutsOverlay.classList.contains("visible");
+  shortcutsOverlay.classList.remove("visible");
+  shortcutsOverlay.setAttribute("aria-hidden", "true");
+  if (wasVisible && shortcutsReturnFocus && typeof shortcutsReturnFocus.focus === "function") {
+    try { shortcutsReturnFocus.focus(); } catch { /* ignorado */ }
+  }
+  shortcutsReturnFocus = null;
 }
 
 function confirmGoto() {
@@ -1254,32 +1855,45 @@ function toggleFullScreen() {
 // ---------------------------------------------------------------------------
 function closeBook() {
   renderToken++;
+  loadToken++;
   cancelScheduledHistoryUpdate();
+  if (prefsSaveTimer) { clearTimeout(prefsSaveTimer); prefsSaveTimer = null; }
+  savePrefs();
 
   if (currentObjectURL) { URL.revokeObjectURL(currentObjectURL); currentObjectURL = null; }
+  if (currentObjectURL2) { URL.revokeObjectURL(currentObjectURL2); currentObjectURL2 = null; }
   if (currentReader)    { currentReader.close(); currentReader = null; }
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   closeGoto();
+  closeShortcuts();
 
   currentIndex      = 0;
   viewMode          = 0;
   spreadAnchor      = 0;
   currentFileName   = "";
+  currentFileKey    = "";
   currentFileHandle = null;
   currentCoverThumbnail = null;
   zoomLevel         = 1.0;
+  fitMode           = "height";
   updateTabTitle(null);
 
   img.removeAttribute("src");
+  img2.removeAttribute("src");
+  img2.hidden = true;
   img.style.opacity = 1;
-  img.style.height  = BASE_SIZE + "%";
+  img2.style.opacity = 1;
+  applyZoom();
   container.scrollTop  = 0;
   container.scrollLeft = 0;
   container.style.display = "none";
   dropZone.style.display  = "flex";
   pageInfoEl.textContent  = "---";
+  lastAnnounced = "";
+  pageAnnouncer.textContent = "";
 
   renderHistoryBar();
+  try { dropZone.focus({ preventScroll: true }); } catch { /* ignorado */ }
 }
 
 // ---------------------------------------------------------------------------
@@ -1325,20 +1939,30 @@ dropZone.addEventListener("keydown", e => {
 });
 
 fileInput.addEventListener("change", e => {
-  const file = e.target.files && e.target.files[0];
+  const files = Array.from(e.target.files || []);
   e.target.value = "";
-  if (file) loadFile(file, null);
+  if (files.length > 0) handleFiles(files);
 });
 
 // Contador de profundidade evita "piscar" ao mover sobre filhos
 let dragDepth = 0;
-document.addEventListener("dragover", e => e.preventDefault());
-dropZone.addEventListener("dragenter", e => {
+
+function isFileDrag(e) {
+  if (!e.dataTransfer) return false;
+  return Array.from(e.dataTransfer.types || []).includes("Files");
+}
+
+document.addEventListener("dragover", e => {
+  if (isFileDrag(e)) e.preventDefault();
+});
+document.addEventListener("dragenter", e => {
+  if (!isFileDrag(e)) return;
   e.preventDefault();
   dragDepth++;
   dropZone.classList.add("drag-over");
 });
-dropZone.addEventListener("dragleave", () => {
+document.addEventListener("dragleave", e => {
+  if (!isFileDrag(e)) return;
   if (--dragDepth <= 0) {
     dragDepth = 0;
     dropZone.classList.remove("drag-over");
@@ -1348,12 +1972,20 @@ document.addEventListener("drop", async e => {
   e.preventDefault();
   dragDepth = 0;
   dropZone.classList.remove("drag-over");
-  if (!e.dataTransfer || e.dataTransfer.files.length === 0) return;
+  if (!e.dataTransfer) return;
 
-  // Captura o File ANTES de qualquer await: o DataTransfer é esvaziado
+  // Captura os Files ANTES de qualquer await: o DataTransfer é esvaziado
   // assim que o handler assíncrono cede o controle ao event loop.
-  const file = e.dataTransfer.files[0];
+  const files = Array.from(e.dataTransfer.files || []);
+  if (files.length === 0) return;
+
   const item = e.dataTransfer.items && e.dataTransfer.items[0];
+  const isSingleBook = files.length === 1 && /\.(cbz|zip|pdf)$/i.test(files[0].name || "");
+
+  if (!isSingleBook) {
+    handleFiles(files);
+    return;
+  }
 
   let handle = null;
   try {
@@ -1363,7 +1995,16 @@ document.addEventListener("drop", async e => {
     }
   } catch { /* segue sem handle */ }
 
-  loadFile(file, handle);
+  loadFile(files[0], handle);
+});
+
+// Colar arquivos/imagens da área de transferência.
+document.addEventListener("paste", e => {
+  if (!e.clipboardData) return;
+  const files = Array.from(e.clipboardData.files || []);
+  if (files.length === 0) return;
+  e.preventDefault();
+  handleFiles(files);
 });
 
 // ---------------------------------------------------------------------------
@@ -1438,14 +2079,18 @@ document.addEventListener("click", e => {
     case "zoom-in":       zoomIn(); break;
     case "zoom-out":      zoomOut(); break;
     case "zoom-reset":    resetZoom(); break;
+    case "fit-cycle":     cycleFit(); break;
     case "prev":          prevPage(); break;
     case "next":          nextPage(); break;
     case "spread":        cycleSpread(); break;
     case "fullscreen":    toggleFullScreen(); break;
+    case "shortcuts-open":  openShortcuts(); break;
+    case "shortcuts-close": closeShortcuts(); break;
     case "close":         closeBook(); break;
     case "goto-open":     openGoto(); break;
     case "goto-cancel":   closeGoto(); break;
     case "goto-confirm":  confirmGoto(); break;
+    case "retry-last":    retryLastLoad(); break;
   }
 });
 
@@ -1456,6 +2101,10 @@ pageInfoEl.addEventListener("keydown", e => {
     openGoto();
   }
 });
+
+// Em modo "original" o tamanho natural só é conhecido depois do load.
+img.addEventListener("load", () => { if (fitMode === "original") applyZoom(); });
+img2.addEventListener("load", () => { if (fitMode === "original") applyZoom(); });
 
 gotoInput.addEventListener("keydown", e => {
   if (e.key === "Enter") {
@@ -1473,6 +2122,14 @@ gotoOverlay.addEventListener("click", e => {
   if (e.target === gotoOverlay) closeGoto();
 });
 
+// Mantem o foco dentro dos dialogos enquanto estiverem abertos.
+gotoOverlay.addEventListener("keydown", e => trapFocus(gotoOverlay, e));
+
+shortcutsOverlay.addEventListener("click", e => {
+  if (e.target === shortcutsOverlay) closeShortcuts();
+});
+shortcutsOverlay.addEventListener("keydown", e => trapFocus(shortcutsOverlay, e));
+
 // ---------------------------------------------------------------------------
 // Atalhos de teclado
 // ---------------------------------------------------------------------------
@@ -1487,6 +2144,7 @@ document.addEventListener("keydown", e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
 
   if (e.key === "Escape") {
+    if (shortcutsOverlay.classList.contains("visible")) { closeShortcuts(); return; }
     if (gotoOverlay.classList.contains("visible")) { closeGoto(); return; }
     if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return; }
     if (currentReader) { closeBook(); return; }
@@ -1494,7 +2152,8 @@ document.addEventListener("keydown", e => {
   }
 
   if (isTypingTarget(e.target)) return;
-  if (gotoOverlay.classList.contains("visible")) return;
+  if (gotoOverlay.classList.contains("visible")
+      || shortcutsOverlay.classList.contains("visible")) return;
 
   // Deixa Espaço/Enter ativarem botões focados (acessibilidade).
   const interactive = e.target && e.target.closest
@@ -1502,7 +2161,7 @@ document.addEventListener("keydown", e => {
     : null;
   if (interactive && (e.key === " " || e.key === "Enter")) return;
 
-  if (e.key === "?") { e.preventDefault(); showKeyboardHint(); return; }
+  if (e.key === "?") { e.preventDefault(); openShortcuts(); return; }
   if (e.key === "o" || e.key === "O") { e.preventDefault(); handleDropZoneClick(); return; }
 
   if (!currentReader) return;
@@ -1552,6 +2211,9 @@ document.addEventListener("keydown", e => {
     case "0": case "r": case "R":
       e.preventDefault(); resetZoom(); break;
 
+    case "a": case "A":
+      e.preventDefault(); cycleFit(); break;
+
     case "d": case "D":
       e.preventDefault(); cycleSpread(); break;
 
@@ -1563,6 +2225,12 @@ document.addEventListener("keydown", e => {
 // ---------------------------------------------------------------------------
 // Inicialização
 // ---------------------------------------------------------------------------
+window.addEventListener("pagehide", flushProgress);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") flushProgress();
+});
+requestPersistentStorage();
+updateTabTitle(null);
 renderHistoryBar();
 
 })();
