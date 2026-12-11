@@ -6,10 +6,12 @@
   <title>Damas</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='0.9em' font-size='90' fill='%23f1c40f'>⛂</text></svg>">
   <style>
+
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
     :root {
-      --sq: 64px;
+      --sq-max: 64px;
+      --sq: clamp(28px, calc((100vw - 64px) / 8), var(--sq-max));
       --dark-sq: #4a3728;
       --light-sq: #d4a96a;
       --p1-color: #c0392b;
@@ -27,9 +29,6 @@
       --text-muted: #9a877d;
       --border: rgba(255,255,255,0.08);
       --radius: 10px;
-      
-      /* Cores para o histórico da última jogada */
-      --last-move-bg: rgba(241, 196, 15, 0.15);
     }
 
     body {
@@ -37,9 +36,22 @@
       color: var(--text);
       font-family: 'Georgia', serif;
       min-height: 100vh;
+      min-height: 100dvh;
       display: flex;
       align-items: flex-start;
       justify-content: center;
+      overflow-x: hidden;
+    }
+
+    /* Tela cheia: dimensiona pela altura disponível, sem scale em JS. */
+    body.fs {
+      align-items: center;
+      --sq: clamp(24px, min(calc((100vw - 64px) / 8), calc((100vh - 210px) / 8)), 120px);
+    }
+    @supports (height: 100dvh) {
+      body.fs {
+        --sq: clamp(24px, min(calc((100vw - 64px) / 8), calc((100dvh - 210px) / 8)), 120px);
+      }
     }
 
     :fullscreen { overflow: hidden; }
@@ -51,15 +63,17 @@
       justify-content: flex-start;
       padding: 1.5rem 1rem 2rem;
       gap: 1.1rem;
-      transform-origin: top center;
+      user-select: none;
     }
+
+    body.fs #game { padding: 0.75rem; gap: 0.55rem; }
 
     h1 {
       font-weight: normal;
-      letter-spacing: 0.12em;
+      letter-spacing: 0.18em;
       color: var(--text-muted);
       text-transform: uppercase;
-      font-size: 13px;
+      font-size: 15px;
     }
 
     /* STATUS BAR */
@@ -73,7 +87,7 @@
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      gap: 1rem;
+      gap: 0.75rem;
     }
 
     .player-tag {
@@ -83,9 +97,17 @@
       font-size: 13px;
       font-weight: normal;
       color: var(--text-muted);
+      white-space: nowrap;
       transition: color 0.2s;
     }
     .player-tag.active { color: var(--text); }
+
+    .turn-icon {
+      font-size: 9px;
+      color: var(--highlight);
+      visibility: hidden;
+    }
+    .player-tag.active .turn-icon { visibility: visible; }
 
     .piece-dot {
       width: 20px; height: 20px;
@@ -103,6 +125,7 @@
       color: var(--text-muted);
       text-align: center;
       flex: 1;
+      min-height: 1.2em;
     }
 
     /* BOARD */
@@ -120,6 +143,7 @@
       grid-template-rows: repeat(8, var(--sq));
       width: calc(8 * var(--sq));
       height: calc(8 * var(--sq));
+      touch-action: manipulation;
     }
 
     .cell {
@@ -129,24 +153,29 @@
     }
     .cell.light { background: var(--light-sq); }
     .cell.dark  { background: var(--dark-sq); }
-    .cell.selected-cell { background: var(--selected-bg) !important; }
-    .cell.last-move-cell { background: var(--last-move-bg); }
-    
+    .cell.selected-cell { background: var(--selected-bg); }
+    .cell.last-move-cell { box-shadow: inset 0 0 0 3px rgba(241,196,15,0.55); }
+
     .cell.possible { cursor: pointer; }
     .cell.possible::after {
       content: '';
       position: absolute;
-      width: 26px; height: 26px;
+      width: calc(var(--sq) * 0.40625);
+      height: calc(var(--sq) * 0.40625);
       border-radius: 50%;
       background: var(--possible-fill);
       pointer-events: none;
     }
-    .cell.possible.has-enemy::after { display: none; }
-    .cell.possible.has-enemy .piece { box-shadow: 0 0 0 3px var(--highlight) !important; }
+    .cell:focus-visible {
+      outline: 2px solid var(--highlight);
+      outline-offset: -2px;
+      z-index: 4;
+    }
 
     /* PIECES */
     .piece {
-      width: 52px; height: 52px;
+      width: calc(var(--sq) * 0.8125);
+      height: calc(var(--sq) * 0.8125);
       border-radius: 50%;
       border: 3px solid transparent;
       display: flex; align-items: center; justify-content: center;
@@ -156,7 +185,9 @@
       flex-shrink: 0;
       user-select: none;
     }
-    .piece:hover { transform: scale(1.05); }
+    @media (hover: hover) and (pointer: fine) {
+      .piece:hover { transform: scale(1.05); }
+    }
 
     .piece.p1 {
       background: radial-gradient(circle at 36% 30%, #e74c3c, var(--p1-color) 58%, var(--p1-dark));
@@ -169,8 +200,12 @@
       box-shadow: inset 0 -4px 7px rgba(0,0,0,0.18), 0 3px 6px rgba(0,0,0,0.35);
     }
     .piece.selected-piece {
-      box-shadow: 0 0 0 3px var(--highlight), inset 0 -4px 7px rgba(0,0,0,0.25) !important;
+      box-shadow: 0 0 0 3px var(--highlight), inset 0 -4px 7px rgba(0,0,0,0.25);
       transform: scale(1.08);
+    }
+    .piece.moving {
+      transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+      z-index: 5;
     }
 
     /* Animação para peças que são obrigadas a capturar */
@@ -187,12 +222,12 @@
     .piece.king::after {
       content: '';
       position: absolute;
-      inset: -3px; /* cobre a borda original */
+      inset: calc(var(--sq) * -0.047);
       border-radius: 50%;
-      transform: translate(-3px, -4px); /* Deslocamento para criar efeito de profundidade */
+      transform: translate(calc(var(--sq) * -0.047), calc(var(--sq) * -0.0625));
       z-index: 2;
     }
-    
+
     .piece.p1.king::after {
       background: radial-gradient(circle at 36% 30%, #e74c3c, var(--p1-color) 58%, var(--p1-dark));
       border: 3px solid var(--p1-dark);
@@ -206,13 +241,13 @@
     }
 
     .king-crown {
-      font-size: 18px;
+      font-size: calc(var(--sq) * 0.28125);
       line-height: 1;
       pointer-events: none;
       filter: drop-shadow(0 1px 2px rgba(0,0,0,0.5));
       position: relative;
-      z-index: 3; /* Fica por cima da peça empilhada */
-      color: #f1c40f; /* Coroa dourada para melhor destaque */
+      z-index: 3;
+      color: #f1c40f;
     }
 
     /* BOTTOM BAR */
@@ -223,20 +258,33 @@
       width: 100%;
       max-width: calc(8 * var(--sq) + 12px);
       justify-content: space-between;
+      flex-wrap: wrap;
     }
 
     #capture-info {
       font-size: 12px;
       color: var(--text-muted);
+      min-height: 1.2em;
+      flex: 1 1 120px;
+    }
+
+    .version {
+      font-size: 11px;
+      color: var(--text-muted);
+      opacity: 0.75;
+      user-select: none;
     }
 
     .btn-container {
       display: flex;
+      align-items: center;
       gap: 0.5rem;
+      flex-wrap: wrap;
+      justify-content: flex-end;
     }
 
     button.action-btn {
-      padding: 0.45rem 1.2rem;
+      padding: 0.45rem 1rem;
       font-size: 13px;
       font-family: inherit;
       cursor: pointer;
@@ -244,9 +292,20 @@
       background: transparent;
       color: var(--text-muted);
       border: 1px solid var(--border);
+      min-height: 38px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: manipulation;
       transition: color 0.15s, border-color 0.15s, background-color 0.15s;
     }
-    button.action-btn:hover { color: var(--text); border-color: rgba(255,255,255,0.2); background-color: rgba(255,255,255,0.02); }
+    button.action-btn:hover:not(:disabled) {
+      color: var(--text);
+      border-color: rgba(255,255,255,0.2);
+      background-color: rgba(255,255,255,0.02);
+    }
+    button.action-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+    button.action-btn[aria-pressed="true"] { color: var(--text); border-color: var(--highlight); }
 
     /* MODAL */
     #msg-overlay {
@@ -262,400 +321,969 @@
       border-radius: var(--radius);
       padding: 2rem 2.5rem;
       text-align: center;
-      max-width: 320px; width: 90%;
+      max-width: 360px; width: 90%;
     }
     #msg-box h2 { font-size: 20px; font-weight: normal; margin-bottom: 0.4rem; }
     #msg-box p  { font-size: 13px; color: var(--text-muted); margin-bottom: 1.5rem; }
+    .msg-actions { display: flex; gap: 0.6rem; justify-content: center; flex-wrap: wrap; }
     #msg-box button {
-      padding: 0.55rem 1.8rem;
+      padding: 0.55rem 1.4rem;
       font-size: 13px; font-family: inherit;
       cursor: pointer;
       border-radius: var(--radius);
       background: var(--p1-color);
-      color: #fff; border: none;
-      transition: opacity 0.15s;
+      color: #fff; border: 1px solid transparent;
+      min-height: 40px;
+      transition: opacity 0.15s, background-color 0.15s;
+    }
+    #msg-box button.secondary {
+      background: transparent;
+      color: var(--text-muted);
+      border-color: var(--border);
     }
     #msg-box button:hover { opacity: 0.85; }
+    #msg-box button:focus-visible,
+    button.action-btn:focus-visible,
+    .icon-btn:focus-visible {
+      outline: 2px solid var(--highlight);
+      outline-offset: 2px;
+    }
+
+    /* TOAST */
+    #toast {
+      position: fixed;
+      left: 50%;
+      bottom: 1.25rem;
+      transform: translateX(-50%) translateY(10px);
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 0.6rem 1rem;
+      font-size: 13px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s, transform 0.18s;
+      z-index: 95;
+      max-width: min(90vw, 420px);
+      text-align: center;
+    }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* HISTÓRICO */
+    #history-panel {
+      position: fixed;
+      top: 1rem;
+      right: 1rem;
+      width: min(320px, calc(100vw - 2rem));
+      max-height: 70vh;
+      display: flex;
+      flex-direction: column;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: 0 12px 40px rgba(0,0,0,0.5);
+      z-index: 90;
+    }
+    #history-panel[hidden] { display: none; }
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.75rem 1rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .panel-head h2 {
+      font-size: 14px;
+      font-weight: normal;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+    .icon-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      font-size: 20px;
+      line-height: 1;
+      cursor: pointer;
+      padding: 0.1rem 0.4rem;
+      border-radius: 6px;
+    }
+    .icon-btn:hover { color: var(--text); background: rgba(255,255,255,0.05); }
+    #move-list {
+      list-style: none;
+      overflow-y: auto;
+      padding: 0.5rem 0.75rem 0.75rem;
+      font-size: 13px;
+    }
+    #move-list li {
+      padding: 0.22rem 0;
+      border-bottom: 1px solid rgba(255,255,255,0.04);
+      color: var(--text);
+    }
+    #move-list li:last-child { border-bottom: none; }
+    #history-empty {
+      padding: 0.5rem 0.75rem 0.9rem;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    #history-empty[hidden] { display: none; }
 
     /* RESPONSIVE */
     @media (max-width: 560px) {
-      :root { --sq: 44px; }
-      .piece { width: 36px; height: 36px; }
-      .king-crown { font-size: 14px; }
-      .piece.king::after { transform: translate(-2px, -3px); }
+      #game { padding: 1rem 0.75rem 1.5rem; gap: 0.9rem; }
+      #status-bar {
+        flex-wrap: wrap;
+        justify-content: space-between;
+        row-gap: 0.35rem;
+        padding: 0.55rem 0.7rem;
+      }
+      .player-tag { font-size: 12px; }
+      #turn-text { order: 3; flex: 1 0 100%; font-size: 12px; }
+      #bottom-bar { flex-direction: column; align-items: stretch; gap: 0.6rem; }
+      #capture-info { text-align: center; flex: 0 0 auto; }
+      .btn-container { justify-content: center; }
+      button.action-btn { min-height: 44px; padding: 0.55rem 0.9rem; }
+      #msg-box { padding: 1.5rem 1.25rem; }
+      #history-panel {
+        top: auto;
+        bottom: 1rem;
+        left: 1rem;
+        right: 1rem;
+        width: auto;
+        max-height: 50vh;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
     }
   </style>
 </head>
 <body>
 <div id="game">
+  <h1>Damas</h1>
 
   <div id="status-bar">
     <div class="player-tag" id="tag1">
       <div class="piece-dot dot-p1"></div>
-      <span>Vermelho &nbsp;<strong id="c1">12</strong></span>
+      <span><span class="turn-icon" aria-hidden="true">▶</span> Vermelho &nbsp;<strong id="c1">12</strong></span>
     </div>
-    <div id="turn-text">Vez de Vermelho</div>
+    <div id="turn-text" role="status" aria-live="polite">Vez de Vermelho</div>
     <div class="player-tag" id="tag2">
       <div class="piece-dot dot-p2"></div>
-      <span>Branco &nbsp;<strong id="c2">12</strong></span>
+      <span><span class="turn-icon" aria-hidden="true">▶</span> Branco &nbsp;<strong id="c2">12</strong></span>
     </div>
   </div>
 
   <div id="board-wrap">
-    <div id="board"></div>
+    <div id="board" role="grid" aria-label="Tabuleiro de damas" aria-describedby="turn-text"></div>
   </div>
 
   <div id="bottom-bar">
-    <div id="capture-info"></div>
+    <div id="capture-info" role="status" aria-live="polite"></div>
     <div class="btn-container">
-      <button id="fullscreen-btn" class="action-btn">Tela cheia</button>
-      <button id="reset-btn" class="action-btn">Nova partida</button>
+      <button id="history-btn" class="action-btn" type="button" aria-expanded="false" aria-controls="history-panel">Histórico</button>
+      <button id="fullscreen-btn" class="action-btn" type="button" aria-pressed="false" title="Tela cheia (F)">Tela cheia</button>
+      <button id="reset-btn" class="action-btn" type="button">Nova partida</button>
+      <span id="version" class="version">v1.3.0</span>
     </div>
   </div>
-
 </div><!-- #game -->
 
-  <div id="msg-overlay">
-    <div id="msg-box">
-      <h2 id="msg-title"></h2>
-      <p  id="msg-body"></p>
-      <button id="msg-btn">Jogar novamente</button>
+<div id="toast" role="status" aria-live="assertive"></div>
+
+<aside id="history-panel" hidden aria-label="Histórico de jogadas">
+  <div class="panel-head">
+    <h2>Histórico</h2>
+    <button id="history-close" class="icon-btn" type="button" aria-label="Fechar histórico">×</button>
+  </div>
+  <ol id="move-list"></ol>
+  <p id="history-empty">Nenhuma jogada ainda.</p>
+</aside>
+
+<div id="msg-overlay">
+  <div id="msg-box" role="dialog" aria-modal="true" aria-labelledby="msg-title" aria-describedby="msg-body">
+    <h2 id="msg-title"></h2>
+    <p id="msg-body"></p>
+    <div class="msg-actions">
+      <button id="msg-close" class="secondary" type="button">Ver tabuleiro</button>
+      <button id="msg-btn" type="button">Jogar novamente</button>
     </div>
   </div>
+</div>
+  <script id="engine">
+const Engine = (() => {
+  const SQ = 8;
+  const DRAW_PLIES = 50; // 25 lances de cada lado sem captura ou movimento de peão
 
-  <script>
-    const SQ = 8;
-    let board = [], turn = 1, selected = null, possibleMoves = [], mustJumpFrom = null;
-    let lastMove = null; // Armazena { fr, fc, tr, tc } para destacar a última jogada
+  let board = [];
+  let turn = 1;
+  let selected = null;
+  let possibleMoves = [];
+  let mustJumpFrom = null;
+  let lastMove = null;
+  let movePath = [];
+  let forced = { maxCount: 0, pieces: [] };
+  let captureTarget = 0;
+  let capturesSoFar = 0;
+  let pliesWithoutProgress = 0;
+  let positionCounts = new Map();
+  let gameOver = false;
+  let history = [];
+  /* Casas de peças já capturadas neste lance: continuam bloqueando o
+     tabuleiro até o fim da jogada (regra do "tema turco"). */
+  let capturedSquares = new Set();
+  let ui = { render() {}, showMsg() {}, notify() {} };
 
-    /* ---------- LÓGICA DO JOGO ---------- */
+  function setUI(next) { ui = Object.assign({}, ui, next); }
+  function inBounds(r, c) { return r >= 0 && r < SQ && c >= 0 && c < SQ; }
 
-    function initBoard() {
-      board = Array.from({length: SQ}, (_, r) =>
-        Array.from({length: SQ}, (_, c) => {
-          if (r < 3 && (r + c) % 2 === 1) return {p: 2, k: false};
-          if (r > 4 && (r + c) % 2 === 1) return {p: 1, k: false};
-          return null;
-        })
-      );
-      turn = 1; selected = null; possibleMoves = []; mustJumpFrom = null; lastMove = null;
+  function boardKey(b) {
+    let s = '';
+    for (let r = 0; r < SQ; r++) {
+      for (let c = 0; c < SQ; c++) {
+        const cell = b[r][c];
+        s += cell ? (cell.p === 1 ? (cell.k ? 'B' : 'b') : (cell.k ? 'W' : 'w')) : '.';
+      }
     }
+    return s;
+  }
 
-    function inBounds(r, c) { return r >= 0 && r < SQ && c >= 0 && c < SQ; }
+  function initBoard() {
+    board = Array.from({ length: SQ }, (_, r) =>
+      Array.from({ length: SQ }, (_, c) => {
+        if (r < 3 && (r + c) % 2 === 1) return { p: 2, k: false };
+        if (r > 4 && (r + c) % 2 === 1) return { p: 1, k: false };
+        return null;
+      })
+    );
+    turn = 1; selected = null; possibleMoves = []; mustJumpFrom = null;
+    lastMove = null; movePath = [];
+    captureTarget = 0; capturesSoFar = 0;
+    pliesWithoutProgress = 0; positionCounts = new Map();
+    gameOver = false; history = [];
+    capturedSquares = new Set();
+    forced = computeForced(turn);
+    registerPosition();
+  }
 
-    /**
-     * Retorna os movimentos de uma peça de acordo com as REGRAS BRASILEIRAS.
-     */
-    function getMoves(r, c, b, jumpOnly) {
-      const cell = b[r][c];
-      if (!cell) return [];
-      
-      const allDirs = [[-1,-1], [-1,1], [1,-1], [1,1]];
-      const moves = [], jumps = [];
+  /* Regras de movimento. Retorna saltos se existirem (captura obrigatória),
+     senão os movimentos simples. A peça nunca é promovida durante a busca. */
+  function getMoves(r, c, b, jumpOnly, blocked) {
+    const cell = b[r][c];
+    if (!cell) return [];
 
-      if (cell.k) {
-        // --- LÓGICA DA DAMA VOADORA ---
-        for (const [dr, dc] of allDirs) {
-          let nr = r + dr;
-          let nc = c + dc;
-          let enemyFound = null;
+    const allDirs = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
+    const moves = [], jumps = [];
+    const isBlocked = (rr, cc) => !!(blocked && blocked.has(rr + ',' + cc));
+    const isFree = (rr, cc) => inBounds(rr, cc) && !b[rr][cc] && !isBlocked(rr, cc);
 
-          while (inBounds(nr, nc)) {
-            const nextCell = b[nr][nc];
-
-            if (!enemyFound) {
-              if (!nextCell) {
-                if (!jumpOnly) moves.push({r: nr, c: nc, jump: false});
-              } else if (nextCell.p !== cell.p) {
-                enemyFound = {r: nr, c: nc};
-              } else {
-                break; // Peça aliada bloqueia a diagonal
-              }
+    if (cell.k) {
+      for (const [dr, dc] of allDirs) {
+        let nr = r + dr, nc = c + dc;
+        let enemy = null;
+        while (inBounds(nr, nc)) {
+          if (isBlocked(nr, nc)) break; // peça capturada ainda ocupa a casa
+          const next = b[nr][nc];
+          if (!enemy) {
+            if (!next) {
+              if (!jumpOnly) moves.push({ r: nr, c: nc, jump: false });
+            } else if (next.p !== cell.p) {
+              enemy = { r: nr, c: nc };
             } else {
-              // Já encontramos um inimigo, agora procuramos casas vazias após ele
-              if (!nextCell) {
-                jumps.push({r: nr, c: nc, jump: true, mr: enemyFound.r, mc: enemyFound.c});
-              } else {
-                break; // Outra peça qualquer bloqueia a captura pousada
-              }
+              break;
             }
-            nr += dr;
-            nc += dc;
+          } else {
+            if (!next) jumps.push({ r: nr, c: nc, jump: true, mr: enemy.r, mc: enemy.c });
+            else break;
           }
+          nr += dr; nc += dc;
         }
-      } else {
-        // --- LÓGICA DA PEÇA NORMAL (PEDRA) ---
-        // Movimento simples: Apenas para frente
-        if (!jumpOnly) {
-          const forwardDirs = cell.p === 1 ? [[-1,-1],[-1,1]] : [[1,-1],[1,1]];
-          for (const [dr, dc] of forwardDirs) {
-            const nr = r + dr, nc = c + dc;
-            if (inBounds(nr, nc) && !b[nr][nc]) {
-              moves.push({r: nr, c: nc, jump: false});
-            }
-          }
-        }
-        // Captura: Pode capturar para todas as 4 direções (inclusive para trás)
-        for (const [dr, dc] of allDirs) {
+      }
+    } else {
+      if (!jumpOnly) {
+        const fwd = cell.p === 1 ? [[-1, -1], [-1, 1]] : [[1, -1], [1, 1]];
+        for (const [dr, dc] of fwd) {
           const nr = r + dr, nc = c + dc;
-          if (inBounds(nr, nc) && b[nr][nc] && b[nr][nc].p !== cell.p) {
-            const jr = nr + dr, jc = nc + dc;
-            if (inBounds(jr, jc) && !b[jr][jc]) {
-              jumps.push({r: jr, c: jc, jump: true, mr: nr, mc: nc});
-            }
+          if (isFree(nr, nc)) moves.push({ r: nr, c: nc, jump: false });
+        }
+      }
+      for (const [dr, dc] of allDirs) {
+        const nr = r + dr, nc = c + dc;
+        if (inBounds(nr, nc) && !isBlocked(nr, nc) && b[nr][nc] && b[nr][nc].p !== cell.p) {
+          const jr = nr + dr, jc = nc + dc;
+          if (isFree(jr, jc)) {
+            jumps.push({ r: jr, c: jc, jump: true, mr: nr, mc: nc });
           }
         }
       }
-
-      return jumps.length ? jumps : moves;
     }
+    return jumps.length ? jumps : moves;
+  }
 
-    /**
-     * Calcula o número máximo de capturas a partir de uma casa recursivamente (Lei da Maioria)
-     */
-    function maxJumpsFrom(r, c, b, visitedEnemies = new Set()) {
-      const jumps = getMoves(r, c, b, true);
-      let maxCount = 0;
+  /* Maior número de capturas a partir de uma casa. A peça mantém o tipo
+     durante toda a sequência (promoção só ao final da jogada). */
+  function maxJumpsFrom(r, c, b, memo, blocked) {
+    if (!memo) memo = new Map();
+    if (!blocked) blocked = new Set();
+    const piece = b[r][c];
+    if (!piece) return 0;
 
-      for (const j of jumps) {
-        const enemyKey = `${j.mr},${j.mc}`;
-        if (visitedEnemies.has(enemyKey)) continue;
+    const key = r + ',' + c + '|' + [...blocked].sort().join(';') + '|' + boardKey(b);
+    const cached = memo.get(key);
+    if (cached !== undefined) return cached;
 
-        // Simula o tabuleiro temporariamente
-        const nextBoard = b.map(row => row.map(cell => cell ? {...cell} : null));
-        nextBoard[j.r][j.c] = nextBoard[r][c];
-        nextBoard[r][c] = null;
-        nextBoard[j.mr][j.mc] = null;
-
-        visitedEnemies.add(enemyKey);
-        const count = 1 + maxJumpsFrom(j.r, j.c, nextBoard, visitedEnemies);
-        visitedEnemies.delete(enemyKey);
-
-        if (count > maxCount) maxCount = count;
-      }
-      return maxCount;
+    const jumps = getMoves(r, c, b, true, blocked);
+    let best = 0;
+    for (const j of jumps) {
+      const count = 1 + jumpFurtherCount(b, r, c, j, memo, blocked);
+      if (count > best) best = count;
     }
+    memo.set(key, best);
+    return best;
+  }
 
-    /**
-     * Obtém todas as peças do jogador atual que possuem o maior número de capturas disponíveis.
-     */
-    function getForcedJumps(player) {
-      let maxJumpsGlobal = 0;
-      let piecesWithMaxJumps = [];
+  function jumpFurtherCount(b, r, c, j, memo, blocked) {
+    const piece = b[r][c];
+    const captured = b[j.mr][j.mc];
+    const capturedKey = j.mr + ',' + j.mc;
+    const alreadyBlocked = blocked.has(capturedKey);
+    b[j.r][j.c] = piece;
+    b[r][c] = null;
+    b[j.mr][j.mc] = null;
+    blocked.add(capturedKey);
+    try {
+      return maxJumpsFrom(j.r, j.c, b, memo, blocked);
+    } finally {
+      if (!alreadyBlocked) blocked.delete(capturedKey);
+      b[j.r][j.c] = null;
+      b[r][c] = piece;
+      b[j.mr][j.mc] = captured;
+    }
+  }
 
-      for (let r = 0; r < SQ; r++) {
-        for (let c = 0; c < SQ; c++) {
-          if (board[r][c]?.p === player) {
-            const count = maxJumpsFrom(r, c, board);
-            if (count > maxJumpsGlobal) {
-              maxJumpsGlobal = count;
-              piecesWithMaxJumps = [{ r, c, count }];
-            } else if (count === maxJumpsGlobal && count > 0) {
-              piecesWithMaxJumps.push({ r, c, count });
-            }
+  function computeForced(player) {
+    const memo = new Map();
+    let max = 0, pieces = [];
+    for (let r = 0; r < SQ; r++) {
+      for (let c = 0; c < SQ; c++) {
+        if (board[r][c]?.p === player) {
+          const count = maxJumpsFrom(r, c, board, memo);
+          if (count > max) {
+            max = count;
+            pieces = [{ r, c, count }];
+          } else if (count === max && count > 0) {
+            pieces.push({ r, c, count });
           }
         }
       }
-      return { maxCount: maxJumpsGlobal, pieces: piecesWithMaxJumps };
+    }
+    return { maxCount: max, pieces };
+  }
+
+  /* Apenas saltos que fazem parte de uma sequência com o total exigido. */
+  function legalJumpsFrom(r, c, b, target, already, blocked) {
+    if (!blocked) blocked = new Set();
+    const jumps = getMoves(r, c, b, true, blocked);
+    if (target <= 0) return jumps;
+    const memo = new Map();
+    return jumps.filter(j =>
+      already + 1 + jumpFurtherCount(b, r, c, j, memo, blocked) === target
+    );
+  }
+
+  function applyMove(fr, fc, tr, tc, mv) {
+    const b = board.map(row => row.map(cell => cell ? { ...cell } : null));
+    b[tr][tc] = b[fr][fc];
+    b[fr][fc] = null;
+    if (mv.jump) b[mv.mr][mv.mc] = null;
+    return b;
+  }
+
+  function promoteIfNeeded(r, c, b) {
+    const target = b || board;
+    const p = target[r][c];
+    if (!p) return false;
+    const row = p.p === 1 ? 0 : 7;
+    if (!p.k && r === row) { p.k = true; return true; }
+    return false;
+  }
+
+  function countPieces() {
+    let c1 = 0, c2 = 0;
+    for (let r = 0; r < SQ; r++) {
+      for (let c = 0; c < SQ; c++) {
+        if (board[r][c]?.p === 1) c1++;
+        if (board[r][c]?.p === 2) c2++;
+      }
+    }
+    return [c1, c2];
+  }
+
+  function coordName(r, c) { return 'abcdefgh'[c] + (8 - r); }
+
+  function buildNotation(steps, player, promoted) {
+    if (!steps.length) return '';
+    const name = player === 1 ? 'V' : 'B';
+    const capture = steps.some(s => s.jump);
+    let text = `${name} ${coordName(steps[0].fr, steps[0].fc)}`;
+    if (capture) {
+      for (const step of steps) text += `x${coordName(step.tr, step.tc)}`;
+    } else {
+      text += `-${coordName(steps[0].tr, steps[0].tc)}`;
+    }
+    if (promoted) text += '=D';
+    return text;
+  }
+
+  function selectCell(r, c) {
+    if (gameOver) return;
+
+    if (mustJumpFrom) {
+      const mv = possibleMoves.find(m => m.r === r && m.c === c);
+      if (mv) doMove(mustJumpFrom.r, mustJumpFrom.c, r, c, mv);
+      else ui.notify('Continue a captura com a peça destacada.');
+      return;
     }
 
-    function countPieces() {
-      let c1 = 0, c2 = 0;
-      for (let r = 0; r < SQ; r++)
-        for (let c = 0; c < SQ; c++) {
-          if (board[r][c]?.p === 1) c1++;
-          if (board[r][c]?.p === 2) c2++;
-        }
-      return [c1, c2];
-    }
+    const mv = selected && possibleMoves.find(m => m.r === r && m.c === c);
+    if (mv) { doMove(selected.r, selected.c, r, c, mv); return; }
 
-    function applyMove(fr, fc, tr, tc, mv) {
-      const b = board.map(r => r.map(c => c ? {...c} : null));
-      b[tr][tc] = b[fr][fc];
-      b[fr][fc] = null;
-      if (mv.jump) b[mv.mr][mv.mc] = null;
-      
-      // Promoção para Dama ao atingir o fundo
-      if ((b[tr][tc].p === 1 && tr === 0) || (b[tr][tc].p === 2 && tr === 7))
-        b[tr][tc].k = true;
-      return b;
-    }
-
-    function selectCell(r, c) {
-      const forced = getForcedJumps(turn);
-
-      if (mustJumpFrom) {
-        if (r === mustJumpFrom.r && c === mustJumpFrom.c) return;
-        const mv = possibleMoves.find(m => m.r === r && m.c === c);
-        if (mv) { doMove(mustJumpFrom.r, mustJumpFrom.c, r, c, mv); return; }
+    const piece = board[r][c];
+    if (piece && piece.p === turn) {
+      const legal = forced.maxCount === 0 ||
+        forced.pieces.some(p => p.r === r && p.c === c);
+      if (!legal) {
+        ui.notify('Captura obrigatória: use uma das peças destacadas.');
         return;
       }
-
-      const mv = selected && possibleMoves.find(m => m.r === r && m.c === c);
-      if (mv) { doMove(selected.r, selected.c, r, c, mv); return; }
-
-      if (board[r][c]?.p === turn) {
-        // Verifica se a peça clicada respeita a Lei da Maioria
-        if (forced.maxCount > 0 && !forced.pieces.some(p => p.r === r && p.c === c)) {
-          return; // Bloqueia seleção de peças com menor potencial de captura
-        }
-
-        selected = {r, c};
-        const moves = getMoves(r, c, board, false);
-        
-        if (forced.maxCount > 0) {
-          // Filtra apenas os movimentos que são capturas válidas
-          possibleMoves = moves.filter(m => m.jump);
-        } else {
-          possibleMoves = moves;
-        }
-      } else {
-        selected = null; possibleMoves = [];
-      }
-      render();
-    }
-
-    function doMove(fr, fc, tr, tc, mv) {
-      board = applyMove(fr, fc, tr, tc, mv);
-      lastMove = { fr, fc, tr, tc }; // Guarda a jogada para o rastro visual
+      selected = { r, c };
+      possibleMoves = forced.maxCount > 0
+        ? legalJumpsFrom(r, c, board, forced.maxCount, 0, capturedSquares)
+        : getMoves(r, c, board, false).filter(m => !m.jump);
+    } else {
       selected = null; possibleMoves = [];
+    }
+    ui.render();
+  }
 
+  function clearSelection() {
+    if (gameOver) return;
+    if (mustJumpFrom) {
+      ui.notify('Conclua a captura em andamento.');
+      return;
+    }
+    selected = null;
+    possibleMoves = [];
+    ui.render();
+  }
+
+  function doMove(fr, fc, tr, tc, mv) {
+    const mover = board[fr][fc];
+    const wasMan = mover && !mover.k;
+    const firstStep = !mustJumpFrom;
+    let promoted = false;
+
+    if (firstStep) {
+      capturedSquares = new Set();
       if (mv.jump) {
-        // Em capturas múltiplas, continua validando novas capturas daquela peça
-        const further = getMoves(tr, tc, board, true);
-        if (further.length) {
-          mustJumpFrom = {r: tr, c: tc};
-          selected = {r: tr, c: tc};
-          possibleMoves = further;
-          render(); return;
-        }
-      }
-      mustJumpFrom = null;
-      turn = turn === 1 ? 2 : 1;
-      checkGameOver();
-      render();
-    }
-
-    function checkGameOver() {
-      const [c1, c2] = countPieces();
-      if (c1 === 0) { showMsg('Branco venceu!', 'As peças vermelhas foram todas capturadas.'); return; }
-      if (c2 === 0) { showMsg('Vermelho venceu!', 'As peças brancas foram todas capturadas.'); return; }
-      let hasMoves = false;
-      for (let r = 0; r < SQ && !hasMoves; r++)
-        for (let c = 0; c < SQ && !hasMoves; c++)
-          if (board[r][c]?.p === turn && getMoves(r, c, board, false).length) hasMoves = true;
-      if (!hasMoves) {
-        const winner = turn === 1 ? 'Branco' : 'Vermelho';
-        showMsg(`${winner} venceu!`, 'O adversário não tem movimentos possíveis.');
+        captureTarget = forced.maxCount;
+        capturesSoFar = 0;
       }
     }
 
-    function showMsg(title, body) {
-      document.getElementById('msg-title').textContent = title;
-      document.getElementById('msg-body').textContent  = body;
-      document.getElementById('msg-overlay').classList.add('show');
+    board = applyMove(fr, fc, tr, tc, mv);
+    lastMove = { fr, fc, tr, tc };
+    if (firstStep) movePath = [];
+    movePath.push({ fr, fc, tr, tc, jump: !!mv.jump });
+    selected = null; possibleMoves = [];
+
+    if (mv.jump) {
+      capturesSoFar++;
+      capturedSquares.add(mv.mr + ',' + mv.mc);
+      pliesWithoutProgress = 0;
+      const further = legalJumpsFrom(tr, tc, board, captureTarget, capturesSoFar, capturedSquares);
+      if (further.length) {
+        mustJumpFrom = { r: tr, c: tc };
+        selected = { r: tr, c: tc };
+        possibleMoves = further;
+        ui.render();
+        return;
+      }
+      promoted = promoteIfNeeded(tr, tc);
+    } else {
+      pliesWithoutProgress = wasMan ? 0 : pliesWithoutProgress + 1;
+      promoted = promoteIfNeeded(tr, tc);
     }
 
-    /* ---------- RENDERIZAÇÃO ---------- */
+    const notation = buildNotation(movePath, mover.p, promoted);
+    captureTarget = 0; capturesSoFar = 0; capturedSquares = new Set();
+    mustJumpFrom = null;
+    turn = turn === 1 ? 2 : 1;
+    registerPosition();
+    forced = computeForced(turn);
 
-    function render() {
-      const [c1, c2] = countPieces();
-      document.getElementById('c1').textContent = c1;
-      document.getElementById('c2').textContent = c2;
-      document.getElementById('turn-text').textContent =
-        mustJumpFrom ? 'Captura múltipla!' : (turn === 1 ? 'Vez de Vermelho' : 'Vez de Branco');
-      document.getElementById('tag1').className = 'player-tag' + (turn === 1 ? ' active' : '');
-      document.getElementById('tag2').className = 'player-tag' + (turn === 2 ? ' active' : '');
+    history.push({ notation });
 
-      const bd = document.getElementById('board');
-      bd.innerHTML = '';
-      const possSet = new Set(possibleMoves.map(m => `${m.r},${m.c}`));
-      
-      // Obtém as peças forçadas para aplicar a animação de piscar (Glow)
-      const forced = mustJumpFrom ? { pieces: [] } : getForcedJumps(turn);
+    if (checkGameOver() || checkDraws()) { ui.render(); return; }
+    ui.render();
+  }
 
-      for (let r = 0; r < SQ; r++) {
-        for (let c = 0; c < SQ; c++) {
-          const div = document.createElement('div');
-          div.className = 'cell ' + ((r + c) % 2 === 1 ? 'dark' : 'light');
-          
-          if (selected?.r === r && selected?.c === c) div.classList.add('selected-cell');
-          if (possSet.has(`${r},${c}`)) div.classList.add('possible');
-          
-          // Aplica o rastro da última jogada realizada
-          if (lastMove && ((lastMove.fr === r && lastMove.fc === c) || (lastMove.tr === r && lastMove.tc === c))) {
-            div.classList.add('last-move-cell');
-          }
-
-          div.addEventListener('click', () => selectCell(r, c));
-
-          if (board[r][c]) {
-            const p = board[r][c];
-            const piece = document.createElement('div');
-            piece.className = 'piece ' + (p.p === 1 ? 'p1' : 'p2');
-            
-            if (p.k) piece.classList.add('king');
-            if (selected?.r === r && selected?.c === c) piece.classList.add('selected-piece');
-            
-            // Destaca visualmente a peça se ela tiver captura obrigatória por lei da maioria
-            if (forced.maxCount > 0 && forced.pieces.some(fp => fp.r === r && fp.c === c)) {
-              piece.classList.add('forced-to-jump');
-            }
-
-            if (p.k) piece.innerHTML = '<span class="king-crown">♛</span>';
-            piece.addEventListener('click', e => { e.stopPropagation(); selectCell(r, c); });
-            div.appendChild(piece);
-          }
-          bd.appendChild(div);
-        }
+  function checkGameOver() {
+    const [c1, c2] = countPieces();
+    if (c1 === 0) {
+      gameOver = true;
+      ui.showMsg('Branco venceu!', 'Todas as peças vermelhas foram capturadas.');
+      return true;
+    }
+    if (c2 === 0) {
+      gameOver = true;
+      ui.showMsg('Vermelho venceu!', 'Todas as peças brancas foram capturadas.');
+      return true;
+    }
+    let hasMoves = false;
+    for (let r = 0; r < SQ && !hasMoves; r++) {
+      for (let c = 0; c < SQ && !hasMoves; c++) {
+        if (board[r][c]?.p === turn && getMoves(r, c, board, false).length) hasMoves = true;
       }
     }
-
-    function restart() {
-      document.getElementById('msg-overlay').classList.remove('show');
-      initBoard();
-      render();
+    if (!hasMoves) {
+      gameOver = true;
+      ui.showMsg(
+        `${turn === 1 ? 'Branco' : 'Vermelho'} venceu!`,
+        'O adversário não tem movimentos possíveis.'
+      );
+      return true;
     }
+    return false;
+  }
 
-    /* ---------- API DE TELA CHEIA (FULLSCREEN) ---------- */
-    const fullscreenBtn = document.getElementById('fullscreen-btn');
+  function registerPosition() {
+    const key = boardKey(board) + '|' + turn;
+    const n = (positionCounts.get(key) || 0) + 1;
+    positionCounts.set(key, n);
+    return n;
+  }
 
-    function toggleFullscreen() {
-      if (!document.fullscreenElement) {
-        document.documentElement.requestFullscreen()
-          .catch(err => {
-            console.error(`Erro ao tentar ativar tela cheia: ${err.message}`);
-          });
-      } else {
-        document.exitFullscreen();
+  function checkDraws() {
+    const key = boardKey(board) + '|' + turn;
+    if ((positionCounts.get(key) || 0) >= 3) {
+      gameOver = true;
+      ui.showMsg('Empate!', 'A mesma posição ocorreu três vezes.');
+      return true;
+    }
+    if (pliesWithoutProgress >= DRAW_PLIES) {
+      gameOver = true;
+      ui.showMsg('Empate!', 'Não houve captura nem movimento de peão em 50 lances.');
+      return true;
+    }
+    return false;
+  }
+
+  /* Utilitários para testes e reinício de posições. */
+  function setPosition(newBoard, newTurn) {
+    board = newBoard.map(row => row.map(cell => cell ? { ...cell } : null));
+    turn = newTurn || 1;
+    selected = null; possibleMoves = []; mustJumpFrom = null;
+    lastMove = null; movePath = [];
+    captureTarget = 0; capturesSoFar = 0;
+    pliesWithoutProgress = 0; positionCounts = new Map();
+    gameOver = false; history = [];
+    capturedSquares = new Set();
+    forced = computeForced(turn);
+    registerPosition();
+  }
+
+  function setPliesWithoutProgress(n) { pliesWithoutProgress = n; }
+
+  function getState() {
+    return {
+      board, turn, selected, possibleMoves, mustJumpFrom, lastMove,
+      movePath, forced, captureTarget, capturesSoFar, capturedSquares,
+      pliesWithoutProgress, positionCounts, gameOver, history
+    };
+  }
+
+  return {
+    SQ, DRAW_PLIES,
+    initBoard, setPosition, setPliesWithoutProgress, setUI, getState,
+    getMoves, maxJumpsFrom, computeForced, legalJumpsFrom,
+    applyMove, promoteIfNeeded, countPieces, boardKey, coordName,
+    selectCell, clearSelection, doMove,
+    checkGameOver, checkDraws, registerPosition,
+    get board() { return board; },
+    get turn() { return turn; },
+    get selected() { return selected; },
+    get possibleMoves() { return possibleMoves; },
+    get mustJumpFrom() { return mustJumpFrom; },
+    get lastMove() { return lastMove; },
+    get movePath() { return movePath; },
+    get forced() { return forced; },
+    get captureTarget() { return captureTarget; },
+    get capturesSoFar() { return capturesSoFar; },
+    get capturedSquares() { return capturedSquares; },
+    get pliesWithoutProgress() { return pliesWithoutProgress; },
+    get positionCounts() { return positionCounts; },
+    get gameOver() { return gameOver; },
+    get history() { return history; }
+  };
+})();
+globalThis.DamasEngine = Engine;
+  </script>
+
+  <script id="ui">
+const E = DamasEngine;
+
+const boardEl = document.getElementById('board');
+const turnEl = document.getElementById('turn-text');
+const infoEl = document.getElementById('capture-info');
+const historyBtn = document.getElementById('history-btn');
+const historyPanel = document.getElementById('history-panel');
+const historyClose = document.getElementById('history-close');
+const moveList = document.getElementById('move-list');
+const historyEmpty = document.getElementById('history-empty');
+const toastEl = document.getElementById('toast');
+const msgOverlay = document.getElementById('msg-overlay');
+const msgBox = document.getElementById('msg-box');
+const msgBtn = document.getElementById('msg-btn');
+const msgClose = document.getElementById('msg-close');
+const fullscreenBtn = document.getElementById('fullscreen-btn');
+
+let focused = { r: 7, c: 0 };
+let boardHasFocus = false;
+let prevLastMove = null;
+let skipAnimation = false;
+let toastTimer = null;
+let lastFocused = null;
+
+/* ---------- RENDERIZAÇÃO ---------- */
+
+function cellLabel(r, c, cell, possible, path) {
+  let label = `Casa ${E.coordName(r, c)}`;
+  if (cell) {
+    label += cell.k
+      ? (cell.p === 1 ? ', dama vermelha' : ', dama branca')
+      : (cell.p === 1 ? ', peça vermelha' : ', peça branca');
+  } else {
+    label += ', vazia';
+  }
+  if (possible) label += ', movimento possível';
+  if (path) label += ', última jogada';
+  return label;
+}
+
+function renderHistory() {
+  moveList.innerHTML = '';
+  const entries = E.history;
+  historyEmpty.hidden = entries.length > 0;
+  entries.forEach((entry, i) => {
+    const li = document.createElement('li');
+    li.textContent = `${i + 1}. ${entry.notation}`;
+    moveList.appendChild(li);
+  });
+  if (moveList.scrollHeight) moveList.scrollTop = moveList.scrollHeight;
+}
+
+function render() {
+  const [c1, c2] = E.countPieces();
+  document.getElementById('c1').textContent = c1;
+  document.getElementById('c2').textContent = c2;
+
+  if (E.gameOver) turnEl.textContent = 'Partida encerrada';
+  else if (E.mustJumpFrom) turnEl.textContent = `Captura múltipla (${E.capturesSoFar}/${E.captureTarget})`;
+  else turnEl.textContent = E.turn === 1 ? 'Vez de Vermelho' : 'Vez de Branco';
+
+  if (E.mustJumpFrom) infoEl.textContent = `Captura em andamento — ${E.capturesSoFar} de ${E.captureTarget}`;
+  else if (!E.gameOver && E.forced.maxCount > 0) infoEl.textContent = `Captura obrigatória — máximo de ${E.forced.maxCount}`;
+  else infoEl.textContent = '';
+
+  document.getElementById('tag1').className = 'player-tag' + (E.turn === 1 && !E.gameOver ? ' active' : '');
+  document.getElementById('tag2').className = 'player-tag' + (E.turn === 2 && !E.gameOver ? ' active' : '');
+
+  renderHistory();
+
+  const hadFocus = boardHasFocus;
+  const active = document.activeElement;
+  const activeIsCell = !!(active && active.classList && active.classList.contains('cell'));
+
+  boardEl.innerHTML = '';
+  boardEl.setAttribute('aria-rowcount', String(E.SQ));
+  boardEl.setAttribute('aria-colcount', String(E.SQ));
+
+  const possSet = new Set(E.possibleMoves.map(m => `${m.r},${m.c}`));
+  const glow = E.mustJumpFrom ? [E.mustJumpFrom] : E.forced.pieces;
+  const glowSet = new Set(glow.map(p => `${p.r},${p.c}`));
+  const pathSet = new Set();
+  for (const step of E.movePath) {
+    pathSet.add(`${step.fr},${step.fc}`);
+    pathSet.add(`${step.tr},${step.tc}`);
+  }
+
+  for (let r = 0; r < E.SQ; r++) {
+    for (let c = 0; c < E.SQ; c++) {
+      const cell = E.board[r][c];
+      const isSelected = E.selected?.r === r && E.selected?.c === c;
+      const isPossible = possSet.has(`${r},${c}`);
+      const isPath = pathSet.has(`${r},${c}`);
+
+      const div = document.createElement('div');
+      div.className = 'cell ' + ((r + c) % 2 === 1 ? 'dark' : 'light');
+      if (isSelected) div.classList.add('selected-cell');
+      if (isPossible) div.classList.add('possible');
+      if (isPath) div.classList.add('last-move-cell');
+
+      div.dataset.r = String(r);
+      div.dataset.c = String(c);
+      div.setAttribute('role', 'gridcell');
+      div.setAttribute('aria-rowindex', String(r + 1));
+      div.setAttribute('aria-colindex', String(c + 1));
+      div.tabIndex = (r === focused.r && c === focused.c) ? 0 : -1;
+      div.setAttribute('aria-label', cellLabel(r, c, cell, isPossible, isPath));
+      if (isSelected) div.setAttribute('aria-selected', 'true');
+
+      const activate = () => {
+        focused = { r, c };
+        boardHasFocus = true;
+        syncTabindex(r, c);
+        if (div.focus) div.focus({ preventScroll: true });
+        E.selectCell(r, c);
+      };
+      div.addEventListener('click', activate);
+
+      if (cell) {
+        const piece = document.createElement('div');
+        piece.className = 'piece ' + (cell.p === 1 ? 'p1' : 'p2');
+        if (cell.k) piece.classList.add('king');
+        if (isSelected) piece.classList.add('selected-piece');
+        if (glowSet.has(`${r},${c}`)) piece.classList.add('forced-to-jump');
+        piece.setAttribute('aria-hidden', 'true');
+        if (cell.k) piece.innerHTML = '<span class="king-crown">♛</span>';
+        piece.addEventListener('click', e => {
+          e.stopPropagation();
+          activate();
+        });
+        div.appendChild(piece);
       }
+      boardEl.appendChild(div);
     }
+  }
 
-    function updateFullscreenBtn() {
-      const game = document.getElementById('game');
-      if (document.fullscreenElement) {
-        fullscreenBtn.textContent = 'Sair da tela';
-        const scale = Math.min(
-          window.innerWidth  / game.offsetWidth,
-          window.innerHeight / game.offsetHeight
-        );
-        game.style.transform = 'scale(' + scale + ')';
-      } else {
-        fullscreenBtn.textContent = 'Tela cheia';
-        game.style.transform = '';
-      }
+  if (!skipAnimation && E.lastMove && E.lastMove !== prevLastMove) {
+    const dst = boardEl.children[E.lastMove.tr * E.SQ + E.lastMove.tc];
+    const piece = dst && dst.querySelector ? dst.querySelector('.piece') : null;
+    if (piece) {
+      const rect = boardEl.getBoundingClientRect ? boardEl.getBoundingClientRect() : null;
+      const sq = rect && rect.width ? rect.width / E.SQ : 64;
+      const dx = (E.lastMove.fc - E.lastMove.tc) * sq;
+      const dy = (E.lastMove.fr - E.lastMove.tr) * sq;
+      piece.classList.add('moving');
+      piece.style.transform = `translate(${dx}px, ${dy}px)`;
+      void piece.offsetWidth;
+      const raf = window.requestAnimationFrame || (fn => setTimeout(fn, 16));
+      raf(() => {
+        piece.style.transform = '';
+        const done = () => {
+          piece.classList.remove('moving');
+          piece.style.transform = '';
+        };
+        if (piece.addEventListener) piece.addEventListener('transitionend', done, { once: true });
+        setTimeout(done, 300);
+      });
     }
+  }
+  skipAnimation = false;
+  prevLastMove = E.lastMove;
 
-    // Ouvintes de eventos para Tela Cheia
-    fullscreenBtn.addEventListener('click', toggleFullscreen);
-    document.addEventListener('fullscreenchange', updateFullscreenBtn);
-    document.addEventListener('keydown', e => { if (e.key === 'f' || e.key === 'F') toggleFullscreen(); });
+  if ((hadFocus || activeIsCell) && boardHasFocus) {
+    const el = boardEl.children[focused.r * E.SQ + focused.c];
+    if (el && el.focus) el.focus({ preventScroll: true });
+  }
+}
 
-    document.getElementById('reset-btn').addEventListener('click', restart);
-    document.getElementById('msg-btn').addEventListener('click', restart);
+/* ---------- FEEDBACK ---------- */
 
-    initBoard();
-    render();
+function notify(message) {
+  toastEl.textContent = message;
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2400);
+}
+
+function showMsg(title, body) {
+  document.getElementById('msg-title').textContent = title;
+  document.getElementById('msg-body').textContent = body;
+  lastFocused = document.activeElement;
+  msgOverlay.classList.add('show');
+  setTimeout(() => { if (msgBtn.focus) msgBtn.focus(); }, 0);
+}
+
+function closeMsg() {
+  msgOverlay.classList.remove('show');
+  if (lastFocused && lastFocused.isConnected && lastFocused.focus) {
+    lastFocused.focus({ preventScroll: true });
+  } else {
+    const el = boardEl.children[focused.r * E.SQ + focused.c];
+    if (el && el.focus) el.focus({ preventScroll: true });
+  }
+  lastFocused = null;
+}
+
+/* ---------- AÇÕES ---------- */
+
+function restart(force) {
+  if (!force && (E.history.length > 0 || !!E.mustJumpFrom)) {
+    const ok = window.confirm('Reiniciar a partida? Todo o histórico de jogadas será perdido.');
+    if (!ok) return;
+  }
+  closeMsg();
+  historyPanel.hidden = true;
+  historyBtn.setAttribute('aria-expanded', 'false');
+  skipAnimation = true;
+  focused = { r: 7, c: 0 };
+  boardHasFocus = false;
+  E.initBoard();
+  render();
+}
+
+function openHistory() {
+  historyPanel.hidden = false;
+  historyBtn.setAttribute('aria-expanded', 'true');
+  renderHistory();
+  if (historyClose.focus) historyClose.focus();
+}
+
+function closeHistory() {
+  historyPanel.hidden = true;
+  historyBtn.setAttribute('aria-expanded', 'false');
+  if (historyBtn.focus) historyBtn.focus();
+}
+
+function toggleHistory() {
+  if (historyPanel.hidden) openHistory();
+  else closeHistory();
+}
+
+/* ---------- TECLADO ---------- */
+
+function syncTabindex(r, c) {
+  for (let i = 0; i < boardEl.children.length; i++) {
+    boardEl.children[i].tabIndex = (i === r * E.SQ + c) ? 0 : -1;
+  }
+}
+
+function onBoardFocusIn(e) {
+  const cell = e.target && e.target.closest ? e.target.closest('.cell') : null;
+  if (!cell) return;
+  boardHasFocus = true;
+  focused = { r: Number(cell.dataset.r), c: Number(cell.dataset.c) };
+}
+
+function onBoardFocusOut(e) {
+  if (!boardEl.contains || !boardEl.contains(e.relatedTarget)) boardHasFocus = false;
+}
+
+function onBoardKeydown(e) {
+  const cell = e.target && e.target.closest ? e.target.closest('.cell') : null;
+  if (!cell) return;
+
+  let r = Number(cell.dataset.r);
+  let c = Number(cell.dataset.c);
+
+  if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
+    e.preventDefault();
+    focused = { r, c };
+    boardHasFocus = true;
+    E.selectCell(r, c);
+    return;
+  }
+
+  if (e.key === 'ArrowUp') r = Math.max(0, r - 1);
+  else if (e.key === 'ArrowDown') r = Math.min(E.SQ - 1, r + 1);
+  else if (e.key === 'ArrowLeft') c = Math.max(0, c - 1);
+  else if (e.key === 'ArrowRight') c = Math.min(E.SQ - 1, c + 1);
+  else return;
+
+  e.preventDefault();
+  focused = { r, c };
+  boardHasFocus = true;
+  syncTabindex(r, c);
+  const el = boardEl.children[r * E.SQ + c];
+  if (el && el.focus) el.focus({ preventScroll: true });
+}
+
+function onGlobalKeydown(e) {
+  if (e.key === 'Escape') {
+    if (msgOverlay.classList.contains('show')) { e.preventDefault(); closeMsg(); return; }
+    if (!historyPanel.hidden) { e.preventDefault(); closeHistory(); return; }
+    E.clearSelection();
+    return;
+  }
+  if ((e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    if (!msgOverlay.classList.contains('show')) toggleFullscreen();
+  }
+}
+
+function trapModalFocus(e) {
+  if (e.key !== 'Tab' || !msgOverlay.classList.contains('show')) return;
+  const focusables = msgBox.querySelectorAll ? msgBox.querySelectorAll('button') : [];
+  if (!focusables.length) return;
+  const first = focusables[0];
+  const last = focusables[focusables.length - 1];
+  if (e.shiftKey && document.activeElement === first) {
+    e.preventDefault();
+    if (last.focus) last.focus();
+  } else if (!e.shiftKey && document.activeElement === last) {
+    e.preventDefault();
+    if (first.focus) first.focus();
+  }
+}
+
+/* ---------- TELA CHEIA ---------- */
+
+function toggleFullscreen() {
+  if (!document.fullscreenElement) {
+    document.documentElement.requestFullscreen().catch(err => {
+      notify(`Não foi possível ativar a tela cheia: ${err.message}`);
+    });
+  } else {
+    document.exitFullscreen();
+  }
+}
+
+function updateFullscreenBtn() {
+  const on = !!document.fullscreenElement;
+  document.body.classList.toggle('fs', on);
+  fullscreenBtn.textContent = on ? 'Sair da tela cheia' : 'Tela cheia';
+  fullscreenBtn.setAttribute('aria-pressed', String(on));
+}
+
+/* ---------- LIGAÇÕES ---------- */
+
+historyBtn.addEventListener('click', toggleHistory);
+historyClose.addEventListener('click', closeHistory);
+fullscreenBtn.addEventListener('click', toggleFullscreen);
+document.addEventListener('fullscreenchange', updateFullscreenBtn);
+document.getElementById('reset-btn').addEventListener('click', () => restart(false));
+msgBtn.addEventListener('click', () => restart(true));
+msgClose.addEventListener('click', closeMsg);
+msgOverlay.addEventListener('click', e => { if (e.target === msgOverlay) closeMsg(); });
+msgBox.addEventListener('keydown', trapModalFocus);
+boardEl.addEventListener('keydown', onBoardKeydown);
+boardEl.addEventListener('focusin', onBoardFocusIn);
+boardEl.addEventListener('focusout', onBoardFocusOut);
+document.addEventListener('keydown', onGlobalKeydown);
+
+E.setUI({ render, showMsg, notify });
+E.initBoard();
+updateFullscreenBtn();
+render();
   </script>
 </body>
 </html>
