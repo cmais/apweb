@@ -1,2 +1,2 @@
 Simples Apps <br>
-Because less is more
+Because Less Is More
